@@ -1,0 +1,31 @@
+# Claude 실행기 (v17.10) — 앱에서 부탁한 AI 작업을 'API가 아니라 내 Claude 구독'으로 처리합니다
+#   언제 도나: 앱에서 버튼을 누르면 앱이 자동으로 켭니다(Vercel의 GH_TOKEN 필요). 여기서 [Run workflow]로 직접 켜도 됩니다(연결 시험도 됩니다).
+#   매일 자동 작업(daily.yml)은 실행기를 스스로 함께 켜므로 이 파일과 상관없이 돌아갑니다.
+#   필요한 비밀값(Settings > Secrets and variables > Actions):
+#     CLAUDE_CODE_OAUTH_TOKEN — PC에서 `claude setup-token`을 실행해 나온 값 (1년 유효)
+#     CRON_SECRET             — 이미 등록된 값 그대로
+name: Claude 실행기
+on:
+  workflow_dispatch:
+concurrency:
+  group: claude-worker
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Claude Code 준비
+        run: npm install -g --no-audit --no-fund @anthropic-ai/claude-code@stable
+      - name: 작업 처리
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          SITE_URL: https://track-stock-tau.vercel.app
+        run: node scripts/claude-worker.mjs

@@ -1,0 +1,52 @@
+# 매일 자동 작업 (v17.10) — 시세 확인 → 시장·세계 정리 → 브리핑·편성 → 카드 → 업로드 글까지
+#   결과는 앱의 '만들기 > 오늘 결과'에서 봅니다. 켜고 끄기도 앱의 [설정]에서 하면 됩니다.
+#   AI 작업은 API가 아니라 내 Claude 구독으로 합니다 — 로봇이 Claude Code를 같이 켜서 처리합니다.
+#   필요한 비밀값: CRON_SECRET(이미 등록된 값) · CLAUDE_CODE_OAUTH_TOKEN(PC에서 `claude setup-token`을 실행해 나온 값, 1년 유효)
+#   시각은 UTC로 적습니다(한국 시각 = UTC + 9시간). GitHub 사정에 따라 몇 분~수십 분 늦게 시작할 수 있습니다.
+name: 매일 자동 작업
+on:
+  schedule:
+    - cron: "13 22 * * *"    # 한국 07:13 아침 — 미국 마감 · 세계 · 브리핑 · 카드
+    - cron: "17 0 * * *"     # 한국 09:17 코인 — 코인 하루 마감 뒤
+    - cron: "7 9 * * 1-5"    # 한국 18:07 평일 — 국내 마감 (외국인·기관 수급이 저녁에 확정돼서 이 시각)
+  workflow_dispatch:
+    inputs:
+      slot:
+        description: "무엇을 돌릴까요"
+        type: choice
+        default: morning
+        options: [morning, coin, close]
+      force:
+        description: "오늘 이미 끝났어도 다시 (구독 사용량을 한 번 더 씁니다)"
+        type: boolean
+        default: false
+concurrency:
+  group: daily-robot
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 준비
+        run: |
+          mkdir -p "$RUNNER_TEMP/robot" && cp scripts/robot.mjs "$RUNNER_TEMP/robot/" && cd "$RUNNER_TEMP/robot"
+          npm init -y >/dev/null && npm install --no-audit --no-fund playwright-core@1.63.0
+          npm install -g --no-audit --no-fund @anthropic-ai/claude-code@stable
+      - name: 자동 작업
+        working-directory: ${{ runner.temp }}/robot
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          APP_ROOT: ${{ github.workspace }}
+          SITE_URL: https://track-stock-tau.vercel.app
+          SLOT: ${{ inputs.slot }}
+          FORCE: ${{ inputs.force }}
+          CRON: ${{ github.event.schedule }}
+        run: node robot.mjs
