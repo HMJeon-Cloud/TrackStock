@@ -1,6 +1,6 @@
 /* ============================================================
    대표 카드 (v9.5) — 릴스용 한 장(1080×1920). 목적: 3초 안에 '무슨 내용인지' 알고, 궁금해서 게시물(상세 카드)로 넘어가게.
-   ① 항목별 대표 카드: 오늘의 브리핑·채널 데이터의 '사실 목록'(f1, f2…)을 만들고 → 문구는 규칙 또는 OpenAI가 고르고 → 숫자는 언제나 데이터에서 채운다.
+   ① 항목별 대표 카드: 오늘의 브리핑·채널 데이터의 '사실 목록'(f1, f2…)을 만들고 → 문구는 규칙 또는 Claude가 고르고 → 숫자는 언제나 데이터에서 채운다.
       AI는 숫자를 쓸 수 없다({f1} 자리표시만). AI 문구에 숫자가 섞이면 그 문구는 버리고 규칙 문구로 바꾼다.
    ② 내 글 카드: 붙여 넣은 글을 한 장으로. AI가 쓴 숫자는 입력 글에 있는 숫자인지 하나하나 대조하고, 안 맞으면 저장을 막는다.
    만든 뒤에는 '데이터 ↔ 카드'를 한 화면에서 비교(검증 화면).
@@ -126,9 +126,10 @@ function ocAiStatus() {
   return fetch("/api/channel?op=ai", { headers: { "x-owner": ocTok() }, cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) { OC_ST.ai = !!(j && j.ai); OC_ST.model = j.model || ""; OC_ST.fallback = j.fallback || ""; OC_ST.used = j.used || 0; OC_ST.max = j.max || 0; return OC_ST; }).catch(function () { OC_ST.ai = false; return OC_ST; });
 }
 function ocAi(body) {
-  return fetch("/api/channel?op=ai", { method: "POST", headers: { "x-owner": ocTok(), "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(function (r) { return r.json(); });
+  return fetch("/api/channel?op=ai", { method: "POST", headers: { "x-owner": ocTok(), "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(function (r) { return r.json(); }).then(function (j) { return smJobWait(j); });
 }
-var OC_REASON = { NO_KEY: "Vercel 환경변수 OPENAI_API_KEY가 없어요", DAILY_LIMIT: "오늘 AI 호출 한도를 다 썼어요", TIMEOUT: "AI 응답이 늦어요(40초)", REFUSED: "AI가 답을 거절했어요", BAD_JSON: "AI 응답 형식 오류", OWNER_ONLY: "운영자 모드가 꺼져 있어요" };
+function ocWhy(j) { return (j && j.msg) || OC_REASON[j && j.reason] || (j && j.reason) || "알 수 없음"; }
+var OC_REASON = { NO_KEY: "내 Claude 연결이 필요해요 — 만들기 › 오늘 결과에서 연결해 주세요", DAILY_LIMIT: "오늘 카드 AI 횟수를 다 썼어요", TIMEOUT: "Claude가 시간 안에 끝내지 못했어요", REFUSED: "Claude가 이 요청에는 답하지 않았어요", BAD_JSON: "답의 형식을 읽지 못했어요 — 다시 눌러 주세요", OWNER_ONLY: "운영자 모드가 꺼져 있어요" };
 /* AI 문구 검사: 자리표시({f1},{n}) 밖에 숫자가 있으면 그 문구는 쓰지 않는다 */
 function ocNoDigits(s) { return !/\d/.test(String(s).replace(/\{f\d+\}|\{n\}/g, "")); }
 function ocApplyAi(sp, out) {
@@ -324,7 +325,7 @@ function ocOpenItem(k, useAi) {
   var btn = document.querySelector('[data-oc="' + k + '"][data-ai="' + (useAi ? 1 : 0) + '"]'), old = btn ? btn.innerHTML : ""; if (btn) btn.textContent = "만드는 중…";
   var p = useAi ? ocAi({ mode: "item", title: sp.title, facts: sp.facts.map(function (x) { return { id: x.id, label: x.label, value: x.value }; }) }).then(function (j) {
     if (j && j.ok) { var nx = ocApplyAi(sp, j.out); nx.aiLog.unshift({ ok: true, t: "AI 모델: " + j.model + (j.tries && j.tries.length > 1 ? " (" + j.tries.join(" → ") + ")" : "") }); return nx; }
-    var s2 = Object.assign({}, sp, { aiLog: [{ ok: false, t: "AI 실패: " + (OC_REASON[j && j.reason] || (j && j.reason) || "알 수 없음") + (j && j.detail ? " — " + j.detail : "") + (j && j.tries ? " [" + j.tries.join(" → ") + "]" : "") + " → 규칙 문구로 만들었어요" }] }); return s2;
+    var s2 = Object.assign({}, sp, { aiLog: [{ ok: false, t: "AI 실패: " + ocWhy(j) + " → 규칙 문구로 만들었어요" }] }); return s2;
   }).catch(function (e) { return Object.assign({}, sp, { aiLog: [{ ok: false, t: "AI 호출 실패: " + e.message + " → 규칙 문구" }] }); }) : Promise.resolve(sp);
   p.then(function (s) { if (btn) btn.innerHTML = old; ocShowItem(s); });
 }
@@ -365,7 +366,7 @@ function ocOpenCustom(useAi) {
   var base = ocParse(text, hint);
   var p = useAi ? ocAi({ mode: "custom", text: text, hint: hint }).then(function (j) {
     if (j && j.ok && j.out) { var o = j.out; return { cs: { kicker: ocClean(o.kicker || hint), hook: String(o.hook || base.hook).replace(/\\n/g, "\n"), layout: o.layout, points: o.points || [], table: o.table || { head: [], rows: [] }, takeaway: o.takeaway || "", source: o.source || "" }, log: [{ ok: true, t: "AI 정리 (" + (j.model || "") + (j.tries && j.tries.length > 1 ? " · " + j.tries.join(" → ") : "") + ")" }] }; }
-    return { cs: base, log: [{ ok: false, t: "AI 실패: " + (OC_REASON[j && j.reason] || (j && j.reason)) + " → 규칙 정리" }] };
+    return { cs: base, log: [{ ok: false, t: "AI 실패: " + ocWhy(j) + " → 규칙 정리" }] };
   }).catch(function (e) { return { cs: base, log: [{ ok: false, t: "AI 호출 실패: " + e.message + " → 규칙 정리" }] }; }) : Promise.resolve({ cs: base, log: [{ ok: true, t: "규칙 정리(줄 단위)" }] });
   p.then(function (r) { btn.innerHTML = old; if (lay !== "auto") r.cs.layout = lay; if (r.cs.layout === "table" && !(r.cs.table && r.cs.table.rows && r.cs.table.rows.length)) r.cs.layout = "list"; ocShowCustom(r.cs, text, r.log); });
 }
@@ -497,7 +498,7 @@ function ocDeckOpen(ctx, names, useAi, opt, btn) {
   var old = btn ? btn.innerHTML : ""; if (btn) btn.textContent = "만드는 중…";
   var p = useAi ? ocAi({ mode: "item", title: sp.title + " (게시물 " + sp.n + "장: " + (sp.deck || []).join(", ") + ")", facts: sp.facts.map(function (x) { return { id: x.id, label: x.label, value: x.value }; }) }).then(function (j) {
     if (j && j.ok) { var nx = ocApplyAi(sp, j.out); nx.aiLog.unshift({ ok: true, t: "AI 모델: " + j.model + (j.tries && j.tries.length > 1 ? " (" + j.tries.join(" → ") + ")" : "") }); return nx; }
-    return Object.assign({}, sp, { aiLog: [{ ok: false, t: "AI 실패: " + (OC_REASON[j && j.reason] || (j && j.reason) || "알 수 없음") + (j && j.tries ? " [" + j.tries.join(" → ") + "]" : "") + " → 규칙 문구로 만들었어요" }] });
+    return Object.assign({}, sp, { aiLog: [{ ok: false, t: "AI 실패: " + ocWhy(j) + " → 규칙 문구로 만들었어요" }] });
   }).catch(function (e) { return Object.assign({}, sp, { aiLog: [{ ok: false, t: "AI 호출 실패: " + e.message + " → 규칙 문구" }] }); }) : Promise.resolve(sp);
   p.then(function (s) { if (btn) btn.innerHTML = old; infoModal.close && infoModal.close(); ocShowItem(s); });
 }
@@ -653,7 +654,7 @@ function ocStudio(cfg) {
   document.body.appendChild(el); document.addEventListener("keydown", ocStudioKey, true);
   var $s = function (q) { return el.querySelector(q); }, op = $s(".ocOp");
   $s("[data-x]").onclick = ocStudioClose; el.addEventListener("click", function (e) { if (e.target === el) ocStudioClose(); });
-  function modeTxt() { $s(".ocModeTxt").textContent = op.value.trim() || st.imgs.length ? "의견·이미지를 AI가 반영해요 (" + (OC_ST.model || "OpenAI") + " · 1회 호출)" : "기본 형태로 만들어요 (무료 · AI 호출 없음)"; }
+  function modeTxt() { $s(".ocModeTxt").textContent = op.value.trim() || st.imgs.length ? "의견·이미지를 AI가 반영해요 (" + (OC_ST.model || "내 Claude") + " · 1회 호출)" : "기본 형태로 만들어요 (무료 · AI 호출 없음)"; }
   op.oninput = modeTxt;
   Array.prototype.forEach.call(el.querySelectorAll("[data-ex]"), function (b) { b.onclick = function () { op.value = (op.value.trim() ? op.value.trim() + " / " : "") + b.getAttribute("data-ex"); modeTxt(); }; });
   $s(".ocImgBtn input").onchange = function () {
@@ -671,7 +672,7 @@ function ocStudio(cfg) {
   $s(".ocDataBody").innerHTML = dataHtml(cfg.spec || {});
   // 만들기
   $s(".ocMake").onclick = function () {
-    var b = this, opinion = op.value.trim(), useAi = !!(opinion || st.imgs.length); b.disabled = true; b.textContent = useAi ? "AI가 만드는 중… (10~40초)" : "만드는 중…";
+    var b = this, opinion = op.value.trim(), useAi = !!(opinion || st.imgs.length); b.disabled = true; b.textContent = useAi ? "Claude가 만드는 중… (1~2분)" : "만드는 중…";
     var done = function () { b.disabled = false; b.textContent = "다시 만들기"; };
     var p;
     if (isDeck) {
@@ -679,7 +680,7 @@ function ocStudio(cfg) {
       p = !useAi ? Promise.resolve(Object.assign(base, { aiLog: [{ ok: true, t: "기본 형태(규칙 · 데이터 기반)" }] })) :
         ocAi({ mode: "item", title: base.title + (base.deck ? " (게시물 " + base.n + "장: " + base.deck.join(", ") + ")" : ""), facts: base.facts.map(function (x) { return { id: x.id, label: x.label, value: x.value }; }), opinion: opinion, images: st.imgs }).then(function (j) {
           if (j && j.ok) { var nx = ocApplyAi(base, j.out); nx.aiLog.unshift({ ok: true, t: "AI 모델: " + j.model + (j.tries && j.tries.length > 1 ? " (" + j.tries.join(" → ") + ")" : "") + (opinion ? " · 의견 반영" : "") + (st.imgs.length ? " · 참고 이미지 " + st.imgs.length + "장" : "") }); return nx; }
-          return Object.assign(base, { aiLog: [{ ok: false, t: "AI 실패: " + (OC_REASON[j && j.reason] || (j && j.reason) || "알 수 없음") + (j && j.detail ? " — " + j.detail : "") + (j && j.tries ? " [" + j.tries.join(" → ") + "]" : "") + " → 기본 형태로 만들었어요" }] });
+          return Object.assign(base, { aiLog: [{ ok: false, t: "AI 실패: " + ocWhy(j) + " → 기본 형태로 만들었어요" }] });
         }).catch(function (e) { return Object.assign(base, { aiLog: [{ ok: false, t: "AI 호출 실패: " + e.message + " → 기본 형태" }] }); });
       p.then(function (sp) { done(); st.spec = sp; renderDeck(); });
     } else {
@@ -687,7 +688,7 @@ function ocStudio(cfg) {
       p = !useAi ? Promise.resolve({ cs: cbase, log: [{ ok: true, t: "기본 형태(줄 단위 정리)" }] }) :
         ocAi({ mode: "custom", text: cfg.text, hint: cfg.hint, ask: opinion, images: st.imgs }).then(function (j) {
           if (j && j.ok && j.out) { var o = j.out; return { cs: { kicker: ocClean(o.kicker || cfg.hint), hook: String(o.hook || cbase.hook).replace(/\\n/g, "\n"), layout: o.layout, points: o.points || [], table: o.table || { head: [], rows: [] }, takeaway: o.takeaway || "", source: o.source || "" }, log: [{ ok: true, t: "AI 정리 (" + (j.model || "") + ")" + (opinion ? " · 의견 반영" : "") + (st.imgs.length ? " · 참고 이미지 " + st.imgs.length + "장" : "") }] }; }
-          return { cs: cbase, log: [{ ok: false, t: "AI 실패: " + (OC_REASON[j && j.reason] || (j && j.reason)) + " → 기본 형태" }] };
+          return { cs: cbase, log: [{ ok: false, t: "AI 실패: " + ocWhy(j) + " → 기본 형태" }] };
         }).catch(function (e) { return { cs: cbase, log: [{ ok: false, t: "AI 호출 실패: " + e.message + " → 기본 형태" }] }; });
       p.then(function (r) { done(); if (cfg.layout && cfg.layout !== "auto") r.cs.layout = cfg.layout; if (r.cs.layout === "table" && !(r.cs.table && r.cs.table.rows && r.cs.table.rows.length)) r.cs.layout = "list"; st.cs = r.cs; st.log = r.log; renderCustom(); });
     }

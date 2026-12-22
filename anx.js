@@ -295,12 +295,12 @@ function dlxOpen() {
       var step = document.querySelector('#opsBody .opsStep[data-step="brief"]'), api = step && step.querySelector('[data-ops="daily"]');
       if (step && api && !step.querySelector("[data-dlx]")) {
         var now = step.classList.contains("now"), b = document.createElement("button"); b.className = "opsBtn" + (now ? " pri" : ""); b.setAttribute("data-dlx", "1"); b.textContent = "📋 직접 질문 (claude.ai · Fable 5.1)"; b.title = "프롬프트를 복사해 claude.ai에 붙여넣고 답을 가져와요 — 더 센 모델 · 웹 검색 제한 없음 · 비용 없음"; b.onclick = dlxOpen;
-        api.parentNode.insertBefore(b, api); api.classList.remove("pri"); if (!/중|이어서/.test(api.textContent)) api.textContent = "자동 (API · Sonnet)"; api.title = "서버 API로 자동 생성 — 급할 때 (웹 검색 6회 · 약간 얕음)";
+        api.parentNode.insertBefore(b, api); api.classList.remove("pri"); if (!/중|이어서/.test(api.textContent)) api.textContent = "자동 (내 Claude)"; api.title = "내 Claude 구독으로 자동 생성해요 (3~8분). 끝나면 여기에 바로 채워져요";
         var rec = dlxLoad(); if (rec) { var s = document.createElement("small"); s.className = "opsMuted"; s.style.cssText = "display:block;flex-basis:100%;margin-top:4px"; s.textContent = "오늘 " + new Date(rec.at).toTimeString().slice(0, 5) + " 프롬프트 복사함 — 답을 받았으면 '직접 질문'에서 붙여넣기"; api.parentNode.appendChild(s); }
       }
     } catch (e) { console.warn("dlx", e); }
     return r;
   };
   var st = document.createElement("style"); st.textContent = ".dlxChk{width:100%;border-collapse:collapse;font-size:12.5px;margin:6px 0}.dlxChk td{padding:4px 6px;border-bottom:1px solid #eceff5;text-align:left}.dlxChk td:first-child{width:22px}.dlxChk .good{color:var(--k-1d7f55,#1d7f55)}.dlxChk .bad{color:var(--k-c03b3b,#c03b3b)}.dlxChk .warn{color:var(--k-b9600f,#b9600f)}"; document.head.appendChild(st);
-  if (typeof SM_FLOW !== "undefined") SM_FLOW.forEach(function (s) { if (s.k === "brief") s.hint = "작업실 ② 직접 질문 — 프롬프트 복사 → claude.ai(Fable 5.1) → 답 붙여넣기. 급하면 자동(API)"; });
+  if (typeof SM_FLOW !== "undefined") SM_FLOW.forEach(function (s) { if (s.k === "brief") s.hint = "작업실 ② 직접 질문 — 프롬프트 복사 → claude.ai(Fable 5.1) → 답 붙여넣기. 또는 자동(내 Claude)"; });
 })();

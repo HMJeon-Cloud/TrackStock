@@ -28,7 +28,7 @@ function hubDraw(spec) {
   var out = [], total = spec.pages.length + 2, pg = 1;
   // v12.24 표지 미리보기: 장마다 결론 줄의 [[강조 숫자]]를 같이 넘긴다(첫 숫자만 공개)
   var teaser = spec.pages.map(function (p) { var j = (p.top || []).filter(Boolean).join(" "), m = j.match(/\[\[([^\]]{1,16})\]\]/), v = m && /\d/.test(m[1]) ? m[1] : ""; return { t: p.title, v: v, q: v ? cPlain(j.replace("[[" + v + "]]", "□")).replace(/\s{2,}/g, " ").trim() : "", strong: /[%/배회개]/.test(v) }; });
-  out.push({ name: "표지", cv: nbCover(spec.small || cDate(Date.now()), spec.hook, spec.lead, spec.meta, teaser) });
+  out.push({ name: "표지", cv: nbCover(spec.small || cDate(Date.now()), spec.hook, spec.lead, spec.meta, teaser, spec.art) });
   spec.pages.forEach(function (p, i) {
     var c = nbNew(); pg++;
     nbTop(c, i + 1, p.top, pg, total);
@@ -36,15 +36,16 @@ function hubDraw(spec) {
     hubBody(c, p);
     nbFoot(c, p.foot || spec.foot); out.push({ name: p.name || ("관찰" + (i + 1)), cv: c.cv });
   });
-  out.push({ name: "마무리", cv: nbClose(spec.close[0], spec.close[1], spec.close[2]) });
+  if (spec.recap) UL.heads = UL.heads.slice(0, 1).concat(spec.recap);
+  out.push({ name: "마무리", cv: nbClose(spec.close[0], spec.close[1], spec.close[2], total) });
   return out;
 }
 function hubBody(c, p) {
   var k = p.kind, d = p.data;
   if (d && typeof d === "object" && !Array.isArray(d) && p.note && !d.note) d.note = p.note;   // v12.18 새 양식이 아래 정리 상자 높이를 미리 알 수 있게
   if (k === "rows") hubRowsFill(c, d, p.leftW);
-  else if (k === "rowsNote") { var keepH = NB.H; var noteH = Math.min(260, Math.max(150, 90 + cWrapCount(c.g, p.note || "", NB.W - NB.PAD * 2 - 64, 24, 700) * 36)); NB.H -= noteH; try { hubRowsFill(c, d, p.leftW); } finally { NB.H = keepH; } hubFillRest(c, p); }
-  else if (k === "bars") { nbBars(c, d); hubFillRest(c, p); }
+  else if (k === "rowsNote") { var keepH = NB.H; var noteH = Math.min(250, Math.max(130, 70 + cWrapCount(c.g, p.note || "", NB.W - NB.PAD * 2 - 72, 28, 600) * 41)); NB.H -= noteH; try { hubRowsFill(c, d, p.leftW); } finally { NB.H = keepH; } hubFillRest(c, p); }
+  else if (k === "bars") { nbBars(c, d, p.note ? Math.min(330, 90 + cWrapCount(c.g, p.note, NB.W - NB.PAD * 2 - 72, 29, 600) * 44) : p.gold ? 200 : 0); hubFillRest(c, p); }
   else if (k === "tiles") { nbTiles(c, d.tiles); if (d.rows) hubRowsFill(c, d.rows, p.leftW); else hubFillRest(c, p); }
   else if (k === "table") { hubTableFill(c, d); }
   else if (k === "text") hubTextFill(c, d);
@@ -52,60 +53,25 @@ function hubBody(c, p) {
   else if (k === "hist") { hubHistFill(c, d); hubFillRest(c, p); }
   else if (k === "pair") { hubPairFill(c, d); hubFillRest(c, p); }
   else if (k === "gauge") { hubGaugeFill(c, d); if (d.tiles) nbTiles(c, d.tiles); hubFillRest(c, p); }
-  if (p.gold && k !== "rows" && k !== "table") { var y0 = c.y; if (NB.H - 110 - y0 > 120) nbGoldLine(c, p.gold[0], p.gold[1]); }
+  if (p.gold && k !== "rows" && k !== "table") { var y0 = c.y; if (NB.H - 110 - y0 > 150) nbGoldLine(c, p.gold[0], p.gold[1]); }
 }
-/* 남은 칸을 비우지 않는다: 아래 '한 줄 정리' 상자로 채움 */
-function hubFillRest(c, p) {
-  var left = NB.H - 100 - c.y; if (left < 90 || !p.note) return;
-  /* v12.78 남는 칸이 크면 상자도 키우고 글씨도 키운다(최대 30px) — 빈 종이 대신 읽기 좋은 정리 상자 */
-  var g = c.g, P = NB.PAD, W = NB.W - P * 2, nl0 = cWrapCount(g, p.note, W - 64, 30, 700), want = Math.max(150, nl0 * 30 * 1.5 + 60), h = Math.min(left - 20, Math.max(260, Math.min(620, want + 60)));
-  cRound(g, P, c.y + 10, W, h, 16, NB_C.box || "#efe9dc");
-  g.fillStyle = NB_C.gold2; g.fillRect(P, c.y + 10, 8, h);
-  var S = hubSentences(p.note);
-  if (S.length >= 2 && p.note.length > 70) {   // v12.79 문장마다 한 줄(금색 점) — 읽기 쉽게
-    var fs2 = h > 400 ? 30 : 26, cnt = function (f) { var n = 0; S.forEach(function (x) { n += cWrapCount(g, x, W - 96, f, 700); }); return n * f * 1.5 + (S.length - 1) * 10; };
-    while (fs2 > 19 && cnt(fs2) > h - 40) fs2 -= 1;
-    var yy = c.y + 10 + (h - cnt(fs2)) / 2 + fs2 * 0.95;
-    S.forEach(function (x) { g.fillStyle = NB_C.gold2 || NB_C.gold; g.fillRect(P + 32, yy - fs2 * 0.62, 10, 10); var n = cWrapCount(g, x, W - 96, fs2, 700); cWrap(g, x, P + 56, yy, W - 96, fs2, 700, NB_C.txt, fs2 * 1.5, 6); yy += n * fs2 * 1.5 + 10; });
-    c.y += h + 20; return;
-  }
-  var fs = h > 400 ? 34 : 30; while (fs > 19 && cWrapCount(g, p.note, W - 64, fs, 700) * fs * 1.5 > h - 36) fs -= 1;
-  var nl = cWrapCount(g, p.note, W - 64, fs, 700), th = nl * fs * 1.5, y0 = c.y + 10 + (h - th) / 2 + fs * 0.95;   // v11.8 세로 가운데 정렬
-  cWrap(g, p.note, P + 32, y0, W - 64, fs, 700, NB_C.txt, fs * 1.5, 8);
-  c.y += h + 20;
-}
-/* 줄 목록을 남은 높이에 꽉 맞게 (줄이 적으면 글씨를 키운다) — [왼쪽 회색, 가운데 굵게, 오른쪽 값, 색, 작은 설명] */
-function hubRowsFill(c, rows, leftW) {
-  rows = (rows || []).filter(Boolean); if (!rows.length) return;
-  var g = c.g, P = NB.PAD, W = NB.W - P * 2, avail = NB.H - 96 - c.y; if (avail / rows.length < 42) rows = rows.slice(0, Math.max(1, Math.floor(avail / 42)));
-  var h = Math.max(42, Math.min(150, Math.floor(avail / rows.length))), y = c.y, lw = leftW || 260;
-  var big = Math.min(36, Math.max(20, Math.round(h * 0.4))), small = Math.min(26, Math.max(16, Math.round(h * 0.3)));
-  rows.forEach(function (r, i) {
-    if (i % 2 === 0) { g.fillStyle = "rgba(20,22,28,0.035)"; g.fillRect(P - 8, y, W + 16, h); }
-    var hasSub = r[4] && h >= 84, my = y + h / 2 + (hasSub ? -8 : 10);
-    cText(g, cFit(g, r[0], lw - 16, small, 600), P, y + h / 2 + 8, small, 600, NB_C.sub);
-    cText(g, cFit(g, r[1], W - lw - 210, big, 800), P + lw, my, big, 800, NB_C.txt);
-    if (hasSub) cText(g, cFit(g, r[4], W - lw - 210, small - 2, 500), P + lw, my + small + 10, small - 2, 500, NB_C.sub);
-    var vs = big + 4; while (vs > 20 && cW(g, r[2], vs, 900) > 200) vs -= 2;
-    cText(g, r[2], P + W, y + h / 2 + 11, vs, 900, r[3] || NB_C.navy, "right");
-    g.strokeStyle = NB_C.line; g.lineWidth = 2; g.beginPath(); g.moveTo(P, y + h); g.lineTo(P + W, y + h); g.stroke(); y += h;
-  });
-  c.y = y;
-}
+/* 남은 칸: 한 줄 정리 상자 */
+function hubFillRest(c, p) { ulNote(c, p.note); }
+/* 줄 목록 — [왼쪽 작은 글, 이름, 값, 색, 설명] */
+function hubRowsFill(c, rows, leftW) { ulRows(c, rows); }
 /* 표: {cols:[..], rows:[[..]], colors(optional fn)} — 남은 높이에 꽉 */
 function hubTableFill(c, d) {
-  var g = c.g, P = NB.PAD, W = NB.W - P * 2, cols = d.cols, rows = d.rows.filter(Boolean), n = cols.length, hh = 58;
-  var ws = d.widths || cols.map(function (_, i) { return i === 0 ? 0.3 : 0.7 / (n - 1); }), xs = [P]; ws.forEach(function (w) { xs.push(xs[xs.length - 1] + w * W); });
-  var rh = Math.max(44, Math.min(120, Math.floor((NB.H - 100 - c.y - hh) / Math.max(1, rows.length)))), fs = Math.min(32, Math.max(19, Math.round(rh * 0.36))), y = c.y;
-  cRound(g, P, y, W, hh, 10, NB_INK); cols.forEach(function (h, i) { cText(g, cFit(g, h, xs[i + 1] - xs[i] - 12, 22, 800), (xs[i] + xs[i + 1]) / 2, y + hh / 2 + 8, 22, 800, NB_C.gold, "center"); });
-  y += hh;
-  rows.forEach(function (r, k) {
-    if (k % 2 === 0) { g.fillStyle = "rgba(20,22,28,0.04)"; g.fillRect(P, y, W, rh); }
-    r.forEach(function (v, i) { var s = String(v == null ? "-" : v), col = i === 0 ? NB_C.txt : /^[+▲]/.test(s) ? NB_C.up : /^[-▼−]/.test(s) ? NB_C.down : NB_C.txt; cText(g, cFit(g, s, xs[i + 1] - xs[i] - 14, i === 0 ? fs - 2 : fs, i === 0 ? 700 : 800), (xs[i] + xs[i + 1]) / 2, y + rh / 2 + fs * 0.36, i === 0 ? fs - 2 : fs, i === 0 ? 700 : 800, col, "center"); });
-    g.strokeStyle = NB_C.line; g.lineWidth = 1.5; g.beginPath(); g.moveTo(P, y + rh); g.lineTo(P + W, y + rh); g.stroke(); y += rh;
+  var g = c.g, P = NB.PAD, W = NB.W - P * 2, cols = d.cols, rows = d.rows.filter(Boolean), n = cols.length, hh = 60;
+  var ws = d.widths || cols.map(function (_, i) { return i === 0 ? 0.32 : 0.68 / (n - 1); }), xs = [P]; ws.forEach(function (w) { xs.push(xs[xs.length - 1] + w * W); });
+  var rh = Math.max(48, Math.min(128, Math.floor((NB.H - 112 - c.y - hh - (d.note ? 44 : 0)) / Math.max(1, rows.length)))), fs = Math.min(36, Math.max(24, Math.round(rh * 0.36))), y = c.y;
+  cols.forEach(function (t, i) { var right = i > 0; ulTxt(g, t, right ? xs[i + 1] - 4 : xs[i], y + 34, xs[i + 1] - xs[i] - 14, 25, 700, NB_C.sub, right ? "right" : "left"); });
+  y += hh - 10; g.fillStyle = NB_INK; g.fillRect(P, y, W, 3); y += 10;
+  rows.forEach(function (r) {
+    r.forEach(function (v, i) { var t = String(v == null ? "-" : v), col = i === 0 ? NB_INK : /^[+▲]/.test(t) ? NB_C.up : /^[-▼−]\S/.test(t) ? NB_C.down : NB_INK; ulTxt(g, t, i ? xs[i + 1] - 4 : xs[i], y + rh / 2 + fs * 0.36, xs[i + 1] - xs[i] - 14, fs, i === 0 ? 700 : 800, col, i ? "right" : "left"); });
+    g.fillStyle = NB_C.line; g.fillRect(P, y + rh - 1, W, 2); y += rh;
   });
-  c.y = y + 10;
-  if (d.note && NB.H - 100 - c.y > 30) cText(g, cFit(g, "※ " + d.note, W, 20, 600), P, c.y + 22, 20, 600, NB_C.sub);
+  c.y = y + 8;
+  if (d.note) { ulTxt(g, d.note, P, c.y + 26, W, 23, 500, NB_C.sub); c.y += 36; }
 }
 /* 글 문단 (기사 본문 등) — 남은 높이에 맞게 글씨 크기 조절 */
 /* v12.79 긴 문단은 문장 단위로 끊는다 — 카드에서 4~5줄짜리 문단은 아무도 읽지 않으므로: 첫 문장 = 결론, 나머지 문장 = 항목 */
@@ -121,39 +87,15 @@ function hubSplitParas(paras) {
   return out;
 }
 function hubTextFill(c, d) {
-  /* v12.60 흰 상자에 문단을 넣던 양식 → 다른 장과 같은 문법으로: 첫 문단은 금색 세로선이 붙은 큰 결론, 나머지는 가는 줄로 나눈 항목(■ 로 시작하면 금색 점 항목) */
-  var g = c.g, P = NB.PAD, W = NB.W - P * 2, paras = hubSplitParas((d.paras || []).filter(Boolean).map(function (p) { return String(p); }));
-  var afterLines = d.after ? Math.min(3, cWrapCount(g, String(d.after[1] || ""), W - 48, 22, 600)) : 0, afterH = d.after ? 70 + afterLines * 30 : 0;
-  var avail = NB.H - 100 - c.y - (d.tiles ? 200 : 0) - (d.after ? afterH + 20 : 0);
-  if (!paras.length) { c.y += 20; return; }
-  var lead = paras[0], rest = paras.slice(1), L = Math.min(44, 40), B = 32;
-  var padI = rest.length > 5 ? 20 : 30;   // v12.79 항목이 많으면 줄 간격을 줄여 글씨를 키운다
-  function need(ls, bs) { var n = cWrapCount(g, lead, W - 40, ls, 800) * ls * 1.4 + 36; rest.forEach(function (p) { n += cWrapCount(g, p.replace(/^■\s*/, ""), W - 56, bs, 600) * bs * 1.5 + padI; }); return n; }
-  while (need(L, B) > avail && (L > 26 || B > 20)) { if (B > 20) B -= 1; if (L > 26 && B <= 24) L -= 1; }
-  while (need(L + 1, B + 1) < avail * 0.8 && L < 48 && B < 36) { L += 1; B += 1; }
-  // 결론
-  var lh = cWrapCount(g, lead, W - 40, L, 800) * L * 1.4;
-  g.fillStyle = NB_C.gold; g.fillRect(P, c.y + 6, 8, lh);
-  cWrap(g, lead, P + 32, c.y + L * 1.05, W - 40, L, 800, NB_INK, L * 1.4, 8);
-  c.y += lh + 36;
-  // 항목
-  rest.forEach(function (p, k) {
-    var bullet = /^■/.test(p), txt = p.replace(/^■\s*/, "");
-    if (k > 0 || true) { g.strokeStyle = NB_C.line; g.lineWidth = 1.5; g.beginPath(); g.moveTo(P, c.y); g.lineTo(P + W, c.y); g.stroke(); }
-    var n = cWrapCount(g, txt, W - 56, B, 600), th = n * B * 1.5;
-    if (bullet) { g.fillStyle = NB_C.gold; g.fillRect(P + 4, c.y + 16 + B * 0.25, 12, 12); }
-    else { cText(g, String(k + 1).padStart(2, "0"), P + 2, c.y + 16 + B * 0.95, 18, 900, NB_C.gold2 || NB_C.gold); }
-    cWrap(g, txt, P + 40, c.y + 16 + B * 0.95, W - 56, B, 600, NB_C.txt, B * 1.5, 12);
-    c.y += th + padI;
-  });
-  if (rest.length) { g.strokeStyle = NB_C.line; g.lineWidth = 1.5; g.beginPath(); g.moveTo(P, c.y); g.lineTo(P + W, c.y); g.stroke(); c.y += 16; }
-  if (d.tiles && d.tiles.length) { var keep = c.y; c.y -= 30; nbTiles(c, d.tiles); c.y = Math.max(c.y - 30, keep + 170); }
-  if (d.after) {   // v12.80 검정 상자는 글 길이만큼(최대 3줄) — 잘리지 않게, 자리가 모자라면 글씨를 줄인다
-    var g2 = c.g, room = NB.H - 96 - c.y - 10, fsA = 22, nA = cWrapCount(g2, String(d.after[1] || ""), W - 48, fsA, 600);
-    while ((70 + nA * fsA * 1.36) > room && fsA > 16) { fsA -= 1; nA = cWrapCount(g2, String(d.after[1] || ""), W - 48, fsA, 600); }
-    var ah = Math.min(room, 70 + nA * fsA * 1.36);
-    if (ah > 60) { c.y += 10; cRound(g2, P, c.y, W, ah, 14, NB_INK); cText(g2, d.after[0], P + 24, c.y + 38, 19, 800, NB_C.gold); cWrap(g2, d.after[1], P + 24, c.y + 38 + fsA * 1.36, W - 48, fsA, 600, "#f3efe6", fsA * 1.36, 3); c.y += ah + 10; }
-  }
+  /* v17.00 첫 문단 = 결론(굵게), 나머지 = 가는 줄로 나눈 항목. 남은 높이에 맞춰 글씨를 키우거나 줄인다 */
+  var g = c.g, P = NB.PAD, W = NB.W - P * 2, paras = hubSplitParas((d.paras || []).filter(Boolean).map(function (p) { return String(p); })); if (!paras.length) { c.y += 20; return; }
+  var A = d.after ? ulFit(g, [String(d.after[1] || "")], W - 60, 190, 32, 23, 500, 1.42) : null, afterH = A ? 78 + A.lines.length * A.lh + 20 : 0, tileH = d.tiles && d.tiles.length ? 250 : 0;
+  var avail = NB.H - 112 - c.y - afterH - tileH, lead = paras[0], rest = paras.slice(1).map(function (p) { return { t: p.replace(/^■\s*/, ""), b: /^■/.test(p) }; }), ls = 46, bs = 34, LL, RL, tot;
+  for (; ls >= 28; ls -= 1) { bs = Math.max(24, Math.round(ls * 0.74)); LL = ulLines(g, lead, W, ls, 700); RL = rest.map(function (r) { return ulLines(g, r.t, W - 46, bs, 500); }); tot = LL.length * ls * 1.36 + 24; RL.forEach(function (x) { tot += x.length * bs * 1.46 + 34; }); if (tot <= avail) break; }
+  LL.forEach(function (l) { ulRich(g, l, P, c.y + ls * 0.95, ls, 700, NB_INK, false); c.y += ls * 1.36; }); c.y += 24;
+  RL.forEach(function (x, k) { g.fillStyle = NB_C.line; g.fillRect(P, c.y, W, 2); var y = c.y + 17 + bs * 0.98; if (rest[k].b) { g.fillStyle = UL.C.gold; g.fillRect(P + 2, y - bs * 0.55, 12, 12); } else cText(g, String(k + 1), P + 2, y, bs - 4, 800, NB_C.gold2); x.forEach(function (l) { ulRich(g, l, P + 44, y, bs, 500, UL.C.ink2, false); y += bs * 1.46; }); c.y += x.length * bs * 1.46 + 34; });
+  if (tileH) { c.y += 6; ulTiles(c, d.tiles, { h: 210 }); }
+  if (A) { c.y += 6; var ah = 70 + A.lines.length * A.lh; cRound(g, P, c.y, W, ah, 14, UL.C.goldSoft); cText(g, d.after[0], P + 30, c.y + 44, 25, 800, NB_C.gold2); A.lines.forEach(function (l, i) { cText(g, l, P + 30, c.y + 44 + A.lh * (i + 1) - 2, A.size, 500, NB_INK); }); c.y += ah + 10; }
 }
 
 /* ============================================================ v12.18 새 양식 4종 — 선(추이) · 분포 · 짝 막대(둘 비교) · 게이지(지금 위치) ============================================================ */
@@ -161,28 +103,29 @@ function hubYmd(t) { var d = new Date(t + 9 * 3600e3); return String(d.getUTCFul
 /* 선: d = { pts:[{t,v}], fmt(v), refs:[{v,label,color}], fill:true, label:'마지막 값 설명', color } — 시간 흐름을 보여줄 때 */
 function hubLineFill(c, d) {
   var g = c.g, P = NB.PAD, W = NB.W - P * 2, pts = (d.pts || []).filter(function (x) { return x && isFinite(x.v); }); if (pts.length < 2) { c.y += 40; return; }
-  var fmt = d.fmt || function (v) { return String(Math.round(v)); }, H = Math.min(420, Math.max(220, NB.H - 110 - c.y - (d.note ? 150 : 0) - 70)), top = c.y + 44, left = P, right = P + W - 150, bottom = top + H;
+  ulLog('line', pts);
+  var fmt = d.fmt || function (v) { return String(Math.round(v)); }, H = Math.min(560, Math.max(220, NB.H - 110 - c.y - (d.note ? 170 : 0) - (d.tiles ? 260 : 0) - 90)), top = c.y + 44, left = P, right = P + W - 150, bottom = top + H;
   var vs = pts.map(function (x) { return x.v; }).concat((d.refs || []).map(function (r) { return r.v; })), mn = Math.min.apply(null, vs), mx = Math.max.apply(null, vs); if (mx === mn) mx = mn + 1; var pad = (mx - mn) * 0.08; mn -= pad; mx += pad;
   var X = function (i) { return left + (right - left) * i / (pts.length - 1); }, Y = function (v) { return bottom - (v - mn) / (mx - mn) * H; };
   // 격자 2줄
   g.strokeStyle = NB_C.line; g.lineWidth = 1.5; [0.33, 0.66].forEach(function (f) { var y = top + H * f; g.beginPath(); g.moveTo(left, y); g.lineTo(right, y); g.stroke(); });
   // 기준선
-  (d.refs || []).forEach(function (r) { var y = Y(r.v); g.save(); g.setLineDash([10, 8]); g.strokeStyle = r.color || NB_C.grey; g.lineWidth = 2; g.beginPath(); g.moveTo(left, y); g.lineTo(right, y); g.stroke(); g.restore(); cText(g, r.label || fmt(r.v), right + 10, y + 8, 20, 700, r.color || NB_C.sub); });
+  (d.refs || []).forEach(function (r) { var y = Y(r.v); g.save(); g.setLineDash([10, 8]); g.strokeStyle = r.color || NB_C.grey; g.lineWidth = 2; g.beginPath(); g.moveTo(left, y); g.lineTo(right, y); g.stroke(); g.restore(); ulTxt(g, r.label || fmt(r.v), right + 10, y + 8, P + W - right - 8, 23, 700, r.color || NB_C.sub); });
   // 영역 + 선
-  var col = d.color || NB_HI;
-  if (d.fill !== false) { g.beginPath(); g.moveTo(X(0), bottom); pts.forEach(function (x, i) { g.lineTo(X(i), Y(x.v)); }); g.lineTo(X(pts.length - 1), bottom); g.closePath(); g.fillStyle = "rgba(184,145,63,0.14)"; g.fill(); }
+  var col = d.color || NB_INK;
+  if (d.fill !== false) { g.beginPath(); g.moveTo(X(0), bottom); pts.forEach(function (x, i) { g.lineTo(X(i), Y(x.v)); }); g.lineTo(X(pts.length - 1), bottom); g.closePath(); g.fillStyle = "rgba(239,185,60,0.20)"; g.fill(); }
   g.strokeStyle = col; g.lineWidth = 5; g.lineJoin = "round"; g.lineCap = "round"; g.beginPath(); pts.forEach(function (x, i) { if (i) g.lineTo(X(i), Y(x.v)); else g.moveTo(X(i), Y(x.v)); }); g.stroke();
   // 최고·최저·마지막
   var iMax = 0, iMin = 0; pts.forEach(function (x, i) { if (x.v > pts[iMax].v) iMax = i; if (x.v < pts[iMin].v) iMin = i; });
   var last = pts[pts.length - 1]; g.fillStyle = col; g.beginPath(); g.arc(X(pts.length - 1), Y(last.v), 11, 0, Math.PI * 2); g.fill(); g.fillStyle = NB_PAPER; g.beginPath(); g.arc(X(pts.length - 1), Y(last.v), 5, 0, Math.PI * 2); g.fill();
-  cText(g, fmt(last.v), right + 14, Y(last.v) + 10, 30, 900, NB_C.txt);
-  if (iMax !== pts.length - 1) cText(g, "최고 " + fmt(pts[iMax].v), Math.min(right - 120, Math.max(left + 60, X(iMax))), Y(pts[iMax].v) - 14, 20, 700, NB_C.sub, "center");
-  if (iMin !== pts.length - 1) cText(g, "최저 " + fmt(pts[iMin].v), Math.min(right - 120, Math.max(left + 60, X(iMin))), Math.min(bottom - 8, Y(pts[iMin].v) + 32), 20, 700, NB_C.sub, "center");
+  ulTxt(g, fmt(last.v), right + 20, Y(last.v) + 12, P + W - right - 16, 36, 800, NB_C.txt);
+  if (iMax !== pts.length - 1) cText(g, "최고 " + fmt(pts[iMax].v), Math.min(right - 120, Math.max(left + 60, X(iMax))), Y(pts[iMax].v) - 14, 24, 700, NB_C.sub, "center");
+  if (iMin !== pts.length - 1) cText(g, "최저 " + fmt(pts[iMin].v), Math.min(right - 120, Math.max(left + 60, X(iMin))), Math.min(bottom - 8, Y(pts[iMin].v) + 32), 24, 700, NB_C.sub, "center");
   // 축 날짜
   g.strokeStyle = NB_C.sub; g.lineWidth = 2; g.beginPath(); g.moveTo(left, bottom + 2); g.lineTo(right, bottom + 2); g.stroke();
-  cText(g, hubYmd(pts[0].t), left, bottom + 32, 20, 600, NB_C.sub); cText(g, hubYmd(pts[Math.floor(pts.length / 2)].t), (left + right) / 2, bottom + 32, 20, 600, NB_C.sub, "center"); cText(g, hubYmd(last.t), right, bottom + 32, 20, 600, NB_C.sub, "right");
+  cText(g, hubYmd(pts[0].t), left, bottom + 34, 24, 600, NB_C.sub); cText(g, hubYmd(pts[Math.floor(pts.length / 2)].t), (left + right) / 2, bottom + 34, 24, 600, NB_C.sub, "center"); cText(g, hubYmd(last.t), right, bottom + 34, 24, 600, NB_C.sub, "right");
   c.y = bottom + 50;
-  if (d.label) { cText(g, cFit(g, d.label, W, 22, 600), P, c.y + 20, 22, 600, NB_C.sub); c.y += 34; }
+  if (d.label) { ulTxt(g, d.label, P, c.y + 24, W, 25, 500, NB_C.sub); c.y += 44; }
 }
 /* 분포: d = { values:[], bins:n, fmt, mean:true } — 평균 하나가 아니라 퍼짐을 보여줄 때 */
 function hubHistFill(c, d) {
@@ -190,7 +133,7 @@ function hubHistFill(c, d) {
   var fmt = d.fmt || function (x) { return cPct(x, 0); }, n = d.bins || 9, mn = Math.min.apply(null, v), mx = Math.max.apply(null, v); if (mx === mn) mx = mn + 1e-6;
   var cnt = []; for (var i = 0; i < n; i++) cnt.push(0); v.forEach(function (x) { var k = Math.min(n - 1, Math.floor((x - mn) / (mx - mn) * n)); cnt[k]++; });
   var H = Math.min(360, Math.max(200, NB.H - 110 - c.y - (d.note ? 150 : 0) - 110)), top = c.y + 60, bottom = top + H, bw = W / n, mxc = Math.max.apply(null, cnt) || 1;
-  cnt.forEach(function (k, i) { var lo = mn + (mx - mn) * i / n, hi = lo + (mx - mn) / n, mid = (lo + hi) / 2, h = k / mxc * H, x = P + i * bw + 6; g.fillStyle = mid >= 0 ? NB_C.up : NB_C.down; g.fillRect(x, bottom - h, bw - 12, h); if (k) cText(g, String(k), x + (bw - 12) / 2, bottom - h - 10, 20, 800, NB_C.txt, "center"); if (i % Math.ceil(n / 5) === 0 || i === n - 1) cText(g, fmt(lo), P + i * bw, bottom + 30, 19, 600, NB_C.sub, i === n - 1 ? "left" : "left"); });
+  cnt.forEach(function (k, i) { var lo = mn + (mx - mn) * i / n, hi = lo + (mx - mn) / n, mid = (lo + hi) / 2, h = k / mxc * H, x = P + i * bw + 6; g.fillStyle = mid >= 0 ? NB_C.up : NB_C.down; g.fillRect(x, bottom - h, bw - 12, h); if (k) cText(g, String(k), x + (bw - 12) / 2, bottom - h - 10, 25, 800, NB_C.txt, "center"); if (i % Math.ceil(n / 5) === 0 || i === n - 1) cText(g, fmt(lo), P + i * bw, bottom + 34, 23, 600, NB_C.sub, i === n - 1 ? "left" : "left"); });
   g.strokeStyle = NB_C.sub; g.lineWidth = 2; g.beginPath(); g.moveTo(P, bottom + 2); g.lineTo(P + W, bottom + 2); g.stroke();
   if (mn < 0 && mx > 0) { var x0 = P + (0 - mn) / (mx - mn) * W; g.save(); g.setLineDash([8, 8]); g.strokeStyle = NB_C.txt; g.lineWidth = 2; g.beginPath(); g.moveTo(x0, top - 20); g.lineTo(x0, bottom); g.stroke(); g.restore(); cText(g, "0%", x0, top - 28, 20, 800, NB_C.txt, "center"); }
   var mean = v.reduce(function (a, x) { return a + x; }, 0) / v.length, win = v.filter(function (x) { return x > 0; }).length;
@@ -199,15 +142,14 @@ function hubHistFill(c, d) {
 /* 짝 막대: d = { rows:[{l, a, b}], aName, bName, fmt } — 둘(예: S&P500 vs 코스피)을 같은 칸에서 비교 */
 function hubPairFill(c, d) {
   var g = c.g, P = NB.PAD, W = NB.W - P * 2, rows = (d.rows || []).filter(Boolean); if (!rows.length) { c.y += 40; return; }
-  var fmt = d.fmt || function (x) { return cPct(x, 0); }, lw = d.leftW || 300, bx = P + lw, bwid = W - lw - 120, avail = NB.H - 110 - c.y - (d.note ? 150 : 0) - 40, rh = Math.max(70, Math.min(130, Math.floor(avail / rows.length)));
+  var fmt = d.fmt || function (x) { return cPct(x, 0); }, lw = d.leftW || 300, bx = P + lw, bwid = W - lw - 120, avail = NB.H - 110 - c.y - (d.note ? 170 : 0) - 50, rh = Math.max(70, Math.min(170, Math.floor(avail / rows.length)));
   var vals = []; rows.forEach(function (r) { if (isFinite(r.a)) vals.push(Math.abs(r.a)); if (isFinite(r.b)) vals.push(Math.abs(r.b)); }); var mxAbs = Math.max.apply(null, vals) || 0.01;
   // 범례
-  g.fillStyle = NB_HI; g.fillRect(P, c.y + 6, 26, 14); cText(g, d.aName || "A", P + 34, c.y + 20, 20, 700, NB_C.txt); var ax = P + 34 + cW(g, d.aName || "A", 20, 700) + 24; g.fillStyle = NB_C.navy; g.fillRect(ax, c.y + 6, 26, 14); cText(g, d.bName || "B", ax + 34, c.y + 20, 20, 700, NB_C.txt); c.y += 40;
+  g.fillStyle = UL.C.gold; g.fillRect(P, c.y + 2, 28, 20); cText(g, d.aName || "A", P + 38, c.y + 21, 25, 700, NB_C.txt); var ax = P + 38 + cW(g, d.aName || "A", 25, 700) + 28; g.fillStyle = NB_C.navy; g.fillRect(ax, c.y + 2, 28, 20); cText(g, d.bName || "B", ax + 38, c.y + 21, 25, 700, NB_C.txt); c.y += 46;
   var y = c.y;
   rows.forEach(function (r, i) {
-    if (i % 2 === 0) { g.fillStyle = "rgba(20,22,28,0.035)"; g.fillRect(P - 8, y, W + 16, rh); }
-    cText(g, cFit(g, r.l, lw - 16, 22, 700), P, y + rh / 2 + 8, 22, 700, NB_C.txt);
-    [["a", NB_HI], ["b", NB_C.navy]].forEach(function (k, j) { var v = r[k[0]], by = y + 10 + j * (rh - 20) / 2, bh = (rh - 20) / 2 - 6; if (!isFinite(v)) { cText(g, "표본 부족", bx, by + bh - 4, 18, 600, NB_C.sub); return; } var w = Math.max(4, Math.abs(v) / mxAbs * bwid); g.fillStyle = k[1]; g.globalAlpha = v >= 0 ? 1 : 0.45; g.fillRect(bx, by, w, bh); g.globalAlpha = 1; if (v < 0) { g.strokeStyle = k[1]; g.lineWidth = 2; g.strokeRect(bx + 1, by + 1, w - 2, bh - 2); } cText(g, fmt(v), bx + w + 10, by + bh - 4, 22, 900, v >= 0 ? NB_C.up : NB_C.down); });
+    ulTxt(g, r.l, P, y + rh / 2 + 9, lw - 16, 27, 700, NB_C.txt);
+    [["a", UL.C.gold], ["b", NB_C.navy]].forEach(function (k, j) { var v = r[k[0]], by = y + 10 + j * (rh - 20) / 2, bh = (rh - 20) / 2 - 6; if (!isFinite(v)) { cText(g, "표본 부족", bx, by + bh - 4, 21, 500, NB_C.sub); return; } var w = Math.max(4, Math.abs(v) / mxAbs * bwid); g.fillStyle = k[1]; g.globalAlpha = v >= 0 ? 1 : 0.45; g.fillRect(bx, by, w, bh); g.globalAlpha = 1; if (v < 0) { g.strokeStyle = k[1]; g.lineWidth = 2; g.strokeRect(bx + 1, by + 1, w - 2, bh - 2); } ulText(g, fmt(v), bx + w + 12, by + bh / 2 + 10, 28, 800, v >= 0 ? NB_C.up : NB_C.down); });
     g.strokeStyle = NB_C.line; g.lineWidth = 1.5; g.beginPath(); g.moveTo(P, y + rh); g.lineTo(P + W, y + rh); g.stroke(); y += rh;
   });
   c.y = y + 10;
@@ -216,7 +158,7 @@ function hubPairFill(c, d) {
 function hubGaugeFill(c, d) {
   var g = c.g, P = NB.PAD, W = NB.W - P * 2, fmt = d.fmt || function (x) { return String(x); }, mn = d.min, mx = d.max, v = Math.max(mn, Math.min(mx, d.v));
   var X = function (x) { return P + (x - mn) / (mx - mn) * W; }, y0 = c.y + 70, bh = 44, prev = mn;
-  (d.zones || []).forEach(function (z, i) { var x1 = X(prev), x2 = X(z.to); g.fillStyle = z.color || "#ddd"; g.fillRect(x1, y0, x2 - x1, bh); cText(g, cFit(g, z.label, x2 - x1 - 8, 19, 700), (x1 + x2) / 2, y0 + bh + 28, 19, 700, NB_C.sub, "center"); if (i) { g.strokeStyle = NB_PAPER; g.lineWidth = 3; g.beginPath(); g.moveTo(x1, y0); g.lineTo(x1, y0 + bh); g.stroke(); cText(g, fmt(prev), x1, y0 - 12, 18, 600, NB_C.sub, "center"); } prev = z.to; });
+  (d.zones || []).forEach(function (z, i) { var x1 = X(prev), x2 = X(z.to); g.fillStyle = z.color || "#ddd"; g.fillRect(x1, y0, x2 - x1, bh); ulTxt(g, z.label, (x1 + x2) / 2, y0 + bh + 32, x2 - x1 - 8, 23, 600, NB_C.sub, "center"); if (i) { g.strokeStyle = NB_PAPER; g.lineWidth = 3; g.beginPath(); g.moveTo(x1, y0); g.lineTo(x1, y0 + bh); g.stroke(); cText(g, fmt(prev), x1, y0 - 12, 21, 600, NB_C.sub, "center"); } prev = z.to; });
   // 마커
   var xv = X(v); g.fillStyle = NB_INK; g.beginPath(); g.moveTo(xv, y0 - 6); g.lineTo(xv - 16, y0 - 34); g.lineTo(xv + 16, y0 - 34); g.closePath(); g.fill();
   g.fillStyle = NB_INK; g.fillRect(xv - 3, y0, 6, bh);
@@ -452,18 +394,19 @@ function hubIssueWhy(it) {
   if (cw && cw.why && cw.conf !== "하" && !(cw.bad && cw.bad.length)) { if (cw.so) why.unshift("그래서 " + cw.so); why.unshift("왜? " + cw.why + (cw.src ? " (" + cw.src + ")" : "")); }
   return { rows: rows.slice(0, 6), why: why, news: news };
 }
+function hubIssueArt(L) { var D = L.map(function (it) { var m = String(it.title).match(/[+\-−]\d+(?:\.\d+)?%/); return m ? { l: hubStrip(it.title).replace(m[0], "").replace(/\(.*?\)/g, "").replace(/\s*(급등|급락|강세|약세|고점 대비).*$/, "").replace(/\s*—.*$/, "").trim(), v: ulNum(m[0]), txt: m[0] } : null; }).filter(Boolean); return D.length >= 3 ? { kind: "bars", data: D } : null; }
 function hubIssuesDeck() {
   var L = hubIssuesList(); if (!L.length) return [];
   var date = typeof tplDateTxt === "function" && hubR() ? tplDateTxt(hubR()) : cDate(Date.now()), foot = "야후 파이낸스 종가 · " + date + " 기준 · StockMind 자동 집계 · 투자 권유 아님";
   var pages = L.map(function (it, i) {
-    var W = hubIssueWhy(it), top = [String(it.title).replace(/\s*[—-]\s*/, "\n").split("\n")[0], "[[" + (String(it.title).split(/\s*[—-]\s*/)[1] || hubStrip(it.sub).split(" · ")[0]) + "]]"];
+    var cut = /\s*—\s*|\s+-\s+/, W = hubIssueWhy(it), top = [String(it.title).split(cut)[0], "[[" + (String(it.title).split(cut)[1] || hubStrip(it.sub).split(" · ")[0]) + "]]"];
     var note = (W.why.length ? W.why.join(" ") + " " : "") + (W.news.length ? "관련 기사: " + W.news.map(function (n) { return "\"" + cNewsClean(n.title) + "\"" + (n.press ? "(" + n.press + ")" : ""); }).join(" · ") : "");
     if (W.rows.length) return { name: "이슈" + (i + 1), top: top, title: (i + 1) + "위 · " + hubStrip(it.title), sub: hubStrip(it.sub), kind: "rows", data: W.rows, leftW: 150, note: note, foot: foot };
     return { name: "이슈" + (i + 1), top: top, title: (i + 1) + "위 · " + hubStrip(it.title), sub: hubStrip(it.sub), kind: "text", data: { paras: [hubStrip(it.sub)].concat(W.why).concat(W.news.map(function (n) { return "· " + cNewsClean(n.title) + (n.press ? " — " + n.press : ""); })) }, foot: foot };
   });
   // 줄 목록 아래 '왜' 상자 — rows 뒤에 남는 자리에
   pages.forEach(function (p) { if (p.kind === "rows" && p.note) { p.kind = "rowsNote"; } });
-  return hubDraw({ small: date + " 핵심 이슈", hook: ["어제 시장의 [[핵심 이슈 5]]", "무엇이, 얼마나, 왜"], lead: L.map(function (it, i) { return (i + 1) + ". " + hubStrip(it.title).split(/\s*[—-]\s*/)[0]; }).join("  "), pages: pages, close: ["이 중 어떤 이슈가 내 계좌와 가장 가까운가요?", ["저장해 두고 내일 아침", "같은 이슈가 이어지는지 보세요."]], foot: foot });
+  return hubDraw({ small: date + " 핵심 이슈", hook: ["어제 시장의 [[핵심 이슈 5]]", "무엇이, 얼마나, 왜"], lead: L.slice(0, 4).map(function (it, i) { return (i + 1) + "  " + hubStrip(it.title); }), art: hubIssueArt(L), pages: pages, close: ["이 중 어떤 이슈가 내 계좌와 가장 가까운가요?", ["저장해 두고 내일 아침", "같은 이슈가 이어지는지 보세요."]], foot: foot });
 }
 /* ⑬ 이번 주 일정 — 여러 장: 날짜마다 '무엇을 · 왜 중요한가 · 과거엔 어떻게 움직였나' */
 var HUB_EV_WHY = [[/FOMC|연준|금리 결정|금통위|한국은행/, "금리가 바뀌면 채권·성장주·환율이 먼저 움직여요. 결정 자체보다 '다음 회의' 힌트(점도표·기자회견)에 시장이 반응해요."], [/CPI|물가|PCE/, "물가가 예상보다 높으면 '금리 인하가 늦어진다'로 읽혀 주식·채권이 같이 빠지는 날이 많았어요."], [/고용|실업|비농업/, "고용이 너무 좋으면 금리 걱정, 너무 나쁘면 경기 걱정 — 시장은 '적당한' 숫자를 좋아해요."], [/실적|어닝|earnings/i, "실적은 숫자보다 '다음 분기 가이던스'가 주가를 정해요. 발표 뒤 첫 거래일 변동이 가장 커요."], [/GDP|성장률/, "성장률은 후행 지표라 발표 당일 반응은 작은 편이지만, 예상과 크게 다르면 금리 전망이 바뀌어요."], [/옵션|만기|위칭/, "만기일엔 거래량이 늘고 장 막판 변동이 커요. 방향성 없는 흔들림일 때가 많아요."], [/휴장/, "휴장이면 다음 거래일에 이틀치 뉴스가 한 번에 반영돼요."], [/반도체|수출/, "한국 수출·반도체 지표는 코스피 대형주의 방향과 바로 연결돼요."]];
@@ -471,15 +414,14 @@ function hubCalDeck() {
   var up = typeof pubUpcoming === "function" ? pubUpcoming(7) : [], span = 7; if (up.length < 3) { up = pubUpcoming(14); span = 14; }   // 이번 주가 조용하면 2주치
   if (!up.length) return [];
   var byD = {}; up.forEach(function (e) { (byD[e.d] = byD[e.d] || []).push(e); });
-  var days = Object.keys(byD).sort().slice(0, 7), spy = hubRows("SPY"), ks = hubRows("^KS11");
-  var pages = days.map(function (d) {
-    var L = byD[d], rows = L.map(function (e) { var t = cPlain(String(e.t)).replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, "").trim(), why = (HUB_EV_WHY.filter(function (w) { return w[0].test(t); })[0] || [])[1] || ""; return [e.k === "us" ? "미국" : e.k === "kr" ? "한국" : e.k === "hol" ? "휴장" : "일정", t + (e.sure === false ? " (예정)" : ""), "", NB_C.navy, why]; });
-    var why = L.map(function (e) { var t = cPlain(String(e.t)); return (HUB_EV_WHY.filter(function (w) { return w[0].test(t); })[0] || [])[1] || ""; }).filter(Boolean)[0] || "일정이 있는 날은 장 초반 방향이 자주 바뀌어요. 발표 전 포지션을 늘리기보다 발표 뒤 반응을 보고 움직이는 게 편해요.";
-    return { name: d.slice(5).replace("-", "/"), top: [d.slice(5).replace("-", "/") + "(" + pubDow(d) + ") [[" + L.length + "개 일정]]", "", cPlain(String(L[0].t)).replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, "").trim()], title: d.replace(/-/g, ".") + " (" + pubDow(d) + ")", sub: "무엇을 · 왜 중요한가", kind: "rowsNote", data: rows, leftW: 90, note: why };
-  });
-  return hubDraw({ small: pubToday().slice(5).replace("-", "/") + "부터 " + span + "일", hook: [(span > 7 ? "앞으로 2주 " : "이번 주 ") + "[[이 날]]은", "꼭 보세요"], lead: "앞으로 " + span + "일 동안 발표·실적·휴장 " + up.length + "개. 날짜마다 무엇이 있고 왜 중요한지, 한 장씩 정리했어요.", pages: pages, close: ["이번 주 가장 신경 쓰이는 일정은 뭔가요?", ["저장해 두고 그날 아침", "다시 꺼내 보세요."]], foot: "각 기관 발표 일정 · 한국 시간 · StockMind 정리 · 투자 권유 아님" });
+  var clean = function (t) { return cPlain(String(t)).replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, "").trim(); }, whyOf = function (t) { return (HUB_EV_WHY.filter(function (w) { return w[0].test(t); })[0] || [])[1] || ""; }, kind = function (e) { return e.k === "us" ? "미국" : e.k === "kr" ? "한국" : e.k === "hol" ? "휴장" : "일정"; };
+  var day = function (d) { return +d.slice(5, 7) + "/" + +d.slice(8) + "(" + pubDow(d) + ")"; }, list = up.slice(0, 9).map(function (e) { var t = clean(e.t); return [day(e.d), t + (e.sure === false ? " (예정)" : ""), kind(e), NB_C.navy, ""]; }), key = up.filter(function (e) { return e.k !== "hol"; });
+  /* v17.00 날짜마다 한 장씩 비워 두던 것을 '일정표 한 장 + 중요한 일정이 왜 중요한지'로 묶음 */
+  var pages = [{ name: "일정표", top: [(span > 7 ? "앞으로 2주" : "이번 주") + " 일정 [[" + up.length + "개]]" + (key[0] ? ", 가장 먼저 " + day(key[0].d) + " " + clean(key[0].t).split(" · ")[0] : "")], title: "날짜별 일정", sub: "한국 시간 기준 · 예정은 바뀔 수 있어요", kind: "rows", data: list }];
+  var seen = {}, whys = key.map(function (e) { var t = clean(e.t), w = whyOf(t); if (!w || seen[w]) return null; seen[w] = 1; return "■ " + day(e.d) + " " + t + " — " + w; }).filter(Boolean).slice(0, 5);
+  if (whys.length) pages.push({ name: "왜중요", top: ["발표 숫자보다", "[[예상과의 차이]]가 시장을 움직인다"], title: "이 일정을 보는 이유", sub: "발표 직후에는 방향이 자주 바뀌어요", kind: "text", data: { paras: ["발표 전에 크게 늘리기보다, 발표 뒤 시장의 반응을 보고 움직이는 편이 편해요."].concat(whys) } });
+  return hubDraw({ small: pubToday().slice(5).replace("-", "/") + "부터 " + span + "일", hook: [(span > 7 ? "앞으로 2주" : "이번 주") + ",", key[0] ? "[[" + day(key[0].d) + "]]을 기억하세요" : "[[이 날]]은 꼭 보세요"], lead: up.slice(0, 4).map(function (e) { return day(e.d) + "  " + clean(e.t); }), pages: pages, close: ["이번 주 가장 신경 쓰이는 일정은 뭔가요?", ["저장해 두고 그날 아침 다시 꺼내 보세요."]], foot: "각 기관 발표 일정 · 한국 시간 · StockMind 정리" });
 }
-/* ⑭ 용어 한 입 — 여러 장: 뜻 · 쉽게 · 알아두면 · 지금 숫자로 보기 */
 function hubTermDeck() {
   var t = typeof pubTerm === "function" ? pubTerm(typeof pubState !== "undefined" ? pubState.termOffset || 0 : 0) : null; if (!t) return [];
   var nm = t[0], ex = t[3] || "", R = hubR(), S = hubStocks(), live = [];
@@ -490,12 +432,9 @@ function hubTermDeck() {
   if (/이동평균|20일선|200일선/.test(nm) && R && R.temp) live.push(["오늘", "20일선 위 종목 비율", Math.round(R.temp.abovePct * 100) + "%", NB_C.navy, ""]);
   if (/PER|PBR|배수/.test(nm)) live.push(["예시", "PER 10배", "이익의 10년치 가격", NB_C.navy, "PER 30배면 30년치"]);
   if (/환율|달러/.test(nm) && typeof nbStat === "function") { var f = nbStat("KRW=X"); if (f) live.push(["지금", "달러/원", Math.round(f.last).toLocaleString("ko-KR") + "원", NB_C.navy, "1개월 " + cPct(f.m1, 1)]); }
-  var pages = [
-    { name: "뜻", top: ["[[" + nm + "]]", "", t[1]], title: "뜻", sub: "한 줄 정의", kind: "text", data: { paras: [t[1], t[2]] } },
-    { name: "쉽게", top: ["쉽게 말하면"], title: "쉽게 말하면", sub: "초보 눈높이", kind: "text", data: { paras: hubSents(t[2]).length ? hubSents(t[2]) : [t[2]], after: ex ? ["알아두면 좋은 점", ex] : null } }
-  ];
-  if (ex) pages.push({ name: "알아두면", top: ["알아두면 좋은 점"], title: "실전에서 어떻게 쓰나", sub: "이 단어를 볼 때 같이 볼 것", kind: "text", data: { paras: hubSents(ex).length ? hubSents(ex) : [ex] } });
-  if (live.length) pages.push({ name: "지금숫자", top: ["지금 숫자로 보면", "[[" + live[0][2] + "]]"], title: "오늘 데이터에 적용하면", sub: nm + " · " + cDate(Date.now()) + " 기준", kind: "rows", data: live, leftW: 110 });
+  var easy = hubSents(t[2]).length ? hubSents(t[2]) : [t[2]], tip = ex ? (hubSents(ex).length ? hubSents(ex) : [ex]) : [];
+  var pages = [{ name: "뜻", top: ["[[" + nm.split(" (")[0] + "]]", t[1]], title: "쉽게 말하면", sub: "", kind: "text", data: { paras: easy.concat(tip.map(function (x) { return "■ " + x; })) } }];
+  if (live.length) pages.push({ name: "지금숫자", top: ["지금 숫자로 보면 " + live[0][1] + " [[" + live[0][2] + "]]"], title: "오늘 데이터에 적용하면", sub: nm + " · " + cDate(Date.now()) + " 기준", kind: "rows", data: live, leftW: 110 });
   return hubDraw({ small: "용어 한 입", hook: ["[[" + nm.split(" (")[0] + "]]", "이 단어, 알고 쓰나요?"], lead: t[1], pages: pages, close: ["이 단어, 어디서 처음 보셨나요?", ["저장해 두고 뉴스에서", "다시 만나면 꺼내 보세요."]], foot: "우상향연구소 용어 사전 · 투자 권유 아님" });
 }
 
@@ -845,9 +784,9 @@ function hubAiMulti(ctx, btn) {
     var d = r[0]; B = r[1];
     lines = (d.lines || []).filter(function (l) { return !HUB_SKIP.test(l.text); }); if (!lines.length) throw new Error("묶음에서 읽을 내용이 없어요");
     if (B) hubBriefLines(B).forEach(function (t2, i) { lines.push({ id: "n" + (i + 1), text: t2 }); });
-    return fetch("/api/channel?op=ai", { method: "POST", headers: { "x-owner": typeof ocTok === "function" ? ocTok() : "", "Content-Type": "application/json" }, body: JSON.stringify({ mode: "deck", title: title, n: Math.min(8, Math.max(5, Math.round(lines.length / 12))), lines: lines.slice(0, 500).map(function (l) { return { id: l.id, text: l.text }; }) }) }).then(function (r) { return r.json(); });
+    return fetch("/api/channel?op=ai", { method: "POST", headers: { "x-owner": typeof ocTok === "function" ? ocTok() : "", "Content-Type": "application/json" }, body: JSON.stringify({ mode: "deck", title: title, n: Math.min(8, Math.max(5, Math.round(lines.length / 12))), lines: lines.slice(0, 500).map(function (l) { return { id: l.id, text: l.text }; }) }) }).then(function (r) { return r.json(); }).then(function (j) { return smJobWait(j); });
   }).then(function (j) {
-    if (!j || !j.ok) throw new Error((typeof OC_REASON !== "undefined" && OC_REASON[j && j.reason]) || (j && j.reason) || "AI 실패");
+    if (!j || !j.ok) throw new Error(ocWhy(j));
     var chk = hubAiCheck(j.out, lines);
     return hubFonts(function () { var L = hubAiCards(j.out, chk, title); return L; /* v12.24 읽는 요약 장 제외 */ }).then(function (list) { hubShow(title + " · AI 여러 장", list, { ctx: ctx, brief: B, note: "AI(" + j.model + ")가 묶음 " + lines.length + "줄을 읽고 기획했어요. 숫자는 근거 줄에 있는 표기만 썼고, 근거와 다른 숫자 줄은 뺐어요.", log: chk.log, thr: hubAiThreads(j.out, title, list) }); });
   }).catch(function (e) { alert("AI 여러 장을 만들지 못했어요: " + e.message); }).then(function () { if (btn) { btn.innerHTML = old; btn.disabled = false; } });

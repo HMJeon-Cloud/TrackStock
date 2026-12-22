@@ -468,7 +468,7 @@ function anAutoMerge(t1, t2, src) {
 }
 function anAutoRun(prompt, O) {
   var m = anMod(), label = m.no + " " + m.t + (AN.sym && m.need === "stock" ? " · " + anName(AN.sym) : "") + " · " + ({ module: "이 틀만", full: "종목 풀세트", all: "전체 6틀" })[AN.pScope || "module"], src = [];
-  AN.auto = null; AN.autoNote = null; anAutoSet({ busy: true, step: 1, label: label, msg: "Claude가 앱 데이터를 읽고, 빈칸은 최신 공시·기사로 보완하며 분석 중이에요 (1~4분)…", err: null, src: [] });
+  AN.auto = null; AN.autoNote = null; anAutoSet({ busy: true, step: 1, label: label, msg: "Claude가 앱 데이터를 읽고, 빈칸은 최신 공시·기사로 보완하며 분석 중이에요 (3~10분)…", err: null, src: [] });
   var t0 = Date.now(), t1 = "";
   smClaude("analyst", prompt).then(function (j) {
     t1 = j.text || ""; src = j.sources || [];
@@ -513,7 +513,7 @@ function anRetroInput() {
   return L.join("\n");
 }
 function anRetroRun(btn) {
-  var old = btn.innerHTML; btn.disabled = true; btn.textContent = "회고 중… (30초~2분)";
+  var old = btn.innerHTML; btn.disabled = true; btn.textContent = "회고 중… (1~4분)";
   smClaude("retro", anRetroInput(), { json: true, web: false }).then(function (j) {
     AN_RETRO = Object.assign({ at: Date.now(), model: j.model }, j.data || {}); try { localStorage.setItem("sm.retroRules", JSON.stringify(AN_RETRO)); } catch (e) {}
     renderAnalyst(); var el = document.getElementById("anRetro"); if (el) try { el.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) {}
@@ -532,7 +532,7 @@ function anRetroHtml() {
 }
 var AN_REV_OUT = null;
 function anRevRun(kind, prompt, btn) {
-  var old = btn.innerHTML; btn.disabled = true; btn.textContent = "Claude 실행 중… (30초~2분)";
+  var old = btn.innerHTML; btn.disabled = true; btn.textContent = "Claude 실행 중… (1~4분)";
   var nm = { pre: "실패 시나리오", fact: "팩트체크", insp: "검사관", morn: "아침 브리핑" }[kind] || "검토";
   smClaude("review", prompt).then(function (j) { AN_REV_OUT = { kind: kind, name: nm, text: j.text || "", sources: j.sources || [], model: j.model, searches: (j.searches || []).length }; renderAnalyst(); })
     .catch(function (e) { alert(nm + " 실패: " + e.message); }).then(function () { if (document.body.contains(btn)) { btn.disabled = false; btn.innerHTML = old; } });

@@ -6,6 +6,7 @@
 import { redisCmd, setJsonGz, getJsonGzText } from "./_redis.js";
 import { GURUS } from "./_disc.js";
 import { runNote, runRead } from "./_guru.js";
+import { useQueue, enqueue, aiReady, NO_AI } from "./_sub.js";
 
 const JOB = "sm:gurujob", PROF = "sm:guruprof", CFG = "sm:gurucfg";
 const rd = async (rc, k) => { try { const t = await getJsonGzText(rc, k); return t ? JSON.parse(t) : null; } catch (e) { return null; } };
@@ -14,7 +15,11 @@ const IDS = {}; GURUS.forEach((G) => { IDS[G.id] = G; });
 export const jobAuto = {
   async saveProf(rc, id, p, ty) { if (!IDS[id] || !p) return; const P = (await rd(rc, PROF)) || {}; P[id] = { p: String(p).slice(0, 3500), ty: String(ty || "").slice(0, 80), at: Date.now() }; await setJsonGz(rc, PROF, P, 800 * 86400); },
 };
+let LATER = "";
 async function chain(origin, body) {
+  /* v17.10 실행기 안이면 바로 다음 차례로, 앱 서버면 내 Claude(구독) 대기열로 — 화면이 기다리지 않는 일이라 실행기를 지금 못 켜도 쌓아 둔다 */
+  if (globalThis.SM_SUB) { globalThis.SM_SUB.chain("guru", body); return true; }
+  if (await useQueue()) { const q = await enqueue((await import("./_redis.js")).redisConf(), "guru", body, { cron: 1, must: 1, task: "guru" }); LATER = q.wk === "later" ? q.msg || "" : ""; return !!q.ok; }
   if (!origin || !process.env.CRON_SECRET) return false;
   try { const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 15000);
     const fr = await fetch(origin + "/api/channel?op=guru", { method: "POST", signal: ac.signal, headers: { "content-type": "application/json", authorization: "Bearer " + process.env.CRON_SECRET }, body: JSON.stringify(body) }).catch((e) => (e && e.name === "AbortError" ? { ok: true } : null));
@@ -25,9 +30,9 @@ async function getR(rc, jid) { const out = {}; try { const a = (await redisCmd(r
 async function status(rc) {
   const job = await rd(rc, JOB); if (!job) return { ok: true, job: null };
   const R = await getR(rc, job.id), fin = job.ids.filter((id) => R[id] && (R[id].state === "done" || R[id].state === "fail")).length;
-  const last = Math.max(job.at || 0, ...Object.values(R).map((x) => x.at || 0)), stale = fin < job.ids.length && Date.now() - last > 12 * 60e3;
+  const last = Math.max(job.at || 0, ...Object.values(R).map((x) => x.at || 0)), stale = fin < job.ids.length && Date.now() - last > ((await useQueue(rc)) ? 26 * 3600e3 : 12 * 60e3);
   let used = 0; try { used = +(await redisCmd(rc, ["GET", "sm:claude:" + new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)])) || 0; } catch (e) {}
-  return { ok: true, job: Object.assign({}, job, { prof: undefined }), res: R, fin, done: fin >= job.ids.length || job.stop && !Object.values(R).some((x) => x.state === "run"), stale, used, max: +(process.env.CLAUDE_DAILY_MAX || 60) };
+  return { ok: true, job: Object.assign({}, job, { prof: undefined }), res: R, fin, done: fin >= job.ids.length || job.stop && !Object.values(R).some((x) => x.state === "run"), stale, used, max: +(process.env.CLAUDE_DAILY_MAX || ((await useQueue(rc)) ? 150 : 60)) };
 }
 /* 한 줄(lane)의 한 걸음 */
 async function laneStep(rc, origin, r) {
@@ -57,14 +62,14 @@ async function start(rc, origin, o) {
   const cur = await status(rc); if (cur.job && !cur.done && !cur.stale && !o.force) return { ok: false, busy: true, msg: "이미 진행 중인 작업이 있어요(" + cur.fin + "/" + cur.job.ids.length + ") — 끝나거나 멈춘 뒤에 다시 시작해 주세요" };
   const ids = (Array.isArray(o.ids) ? o.ids : []).map(String).filter((id, i, a) => IDS[id] && a.indexOf(id) === i).slice(0, 40); if (!ids.length) return { ok: false, msg: "인물을 골라 주세요" };
   if (!process.env.CRON_SECRET) return { ok: false, msg: "Vercel 환경변수 CRON_SECRET이 없어 서버가 다음 차례를 이어 부를 수 없어요" };
-  if (!process.env.ANTHROPIC_API_KEY) return { ok: false, msg: "Vercel 환경변수에 ANTHROPIC_API_KEY가 없어요" };
+  if (!(await aiReady(rc))) return NO_AI;
   const what = ["both", "note", "read"].includes(o.what) ? o.what : "both", lanes = Math.max(1, Math.min(4, +o.lanes || 3));
   const prof = {}; const P0 = (await rd(rc, PROF)) || {}; ids.forEach((id) => { const p = o.profiles && o.profiles[id]; prof[id] = p && p.p ? { p: String(p.p).slice(0, 3500), ty: String(p.ty || "").slice(0, 80) } : P0[id] || {}; });
   if (o.profiles) { Object.keys(prof).forEach((id) => { if (prof[id].p) P0[id] = Object.assign({}, prof[id], { at: Date.now() }); }); await setJsonGz(rc, PROF, P0, 800 * 86400); }
   const job = { id: Date.now().toString(36), ids, what, lanes, at: Date.now(), by: o.by || "owner", prof, stop: false };
   await setJsonGz(rc, JOB, job, 14 * 86400);
   let ok = 0; for (let l = 0; l < Math.min(lanes, ids.length); l++) if (await chain(origin, { jrun: { jid: job.id, lane: l } })) ok++;
-  return { ok: ok > 0, started: ok, msg: ok ? "" : "서버가 작업을 이어 부르지 못했어요" };
+  return { ok: ok > 0, started: ok, later: LATER ? 1 : 0, msg: ok ? (LATER ? "지금은 실행기를 켤 수 없어 다음 자동 작업 때 시작해요 — " + LATER : "") : "서버가 작업을 이어 부르지 못했어요" };
 }
 export async function guruJobHandler(req, res, rc, b, origin, viaCron) {
   let waitUntil = null; try { const m = await import("@vercel/functions"); waitUntil = m && m.waitUntil; } catch (e) { waitUntil = null; }

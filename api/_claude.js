@@ -1,10 +1,13 @@
-// v12.39 Claude API 작업들 — /api/channel?op=claude (POST, 운영자 전용). 새 서버 함수 없음.
+// v12.39 Claude 작업들 — /api/channel?op=claude (POST, 운영자 전용). 새 서버 함수 없음.
+//   v17.10 기본은 API가 아니라 운영자의 Claude 구독으로 돈다(api/_sub.js → GitHub의 scripts/claude-sub.mjs가 이 파일의 runClaude를 그대로 실행). API는 예비 경로로만 남아 있다
 //   task: daily(오늘 브리핑+편성+리포트 선정 — 하루 한 번) · analyst(애널리스트 끝까지 분석) · inspect(검사관 재검토) · check(발행 전 검수) · report(리포트 서술) · anomaly · retro · review
 //   brief · why · plan · rpick 은 v12.46부터 daily 하나로 합쳐졌고(같은 기사를 세 번 읽던 낭비), 옛 화면 호환용으로만 남겨 둔다
 //   공통 규칙: 앱 숫자가 근거, 지어내지 않기, 웹에서 보완한 사실은 출처와 함께. 권유·목표가·과장 금지.
 //   비용 보호: 하루 상한 CLAUDE_DAILY_MAX(기본 60, 작업 1회 = 1) · 작업별 출력 토큰·웹 검색 횟수 상한
 //   모델: ANTHROPIC_MODEL(기본 claude-sonnet-5-5) = 깊은 작업 / ANTHROPIC_FAST_MODEL(기본 claude-haiku-5-5) = 검수·요약
+import { spendAdd, spendGuard } from "./_spend.js";
 import { redisConf, redisCmd, setJsonGz, getJsonGzText } from "./_redis.js";
+import { useQueue, enqueue, jobView, NO_AI } from "./_sub.js";
 
 const BASE = `너는 한국 투자 데이터 계정 '우상향연구소(@uphill.lab)'와 분석 앱 StockMind의 수석 리서처다. 독자는 한국 개인투자자 초보.
 공통 규칙: (1) 앱(StockMind)이 준 숫자가 1순위 근거 — 그대로 인용하고 지어내지 않는다. (2) 웹에서 찾은 사실은 날짜·출처를 붙이고, 확실하지 않으면 쓰지 않는다. (3) 매수·매도 권유, 목표가 제시, 수익 보장, 과장 금지. 판단은 '근거와 조건'으로 말한다. (4) 오늘 날짜 기준으로 최신 상황을 우선한다.
@@ -348,6 +351,21 @@ insight — 3~5개. 실적 숫자와 [앱 분석 자료](가격의 자리 · 낙
 8) sectors: 오늘 국내 주도 업종·테마 3~6개 — [국내 급등 상위]가 있으면 거기서 묶고, 각 {name:"업종·테마(6자 이내)", why:"오늘 오른 이유 한 줄(40자 이하, 사건·날짜)", names:["대표 종목 이름 3~5개(후보 목록의 이름 그대로)"]}. 이유를 모르면 why는 빈칸.
 출력: JSON 하나만 {"story":["","",""],"bymk":{"kr":["",""],"us":["",""],"coin":["",""]},"note":"오늘 흐름 한 줄","issues":[{"i":번호,"why":"","so":"","next":"","src":"","url":"","conf":"상|중|하"}],"movers":[{"sym":"티커 그대로","why":"","src":"","url":"","conf":""}],"tomorrow":[{"what":"","when":"","why":"","mk":"kr|us|coin|all"}],"plan":{"summary":"오늘 시장 한 줄","picks":[{"ctx":"","title":"","mk":"kr|us|coin|all","why":"","hook":"","slot":"아침|점심|저녁"}],"extra":[{"title":"","idea":"","data":""}],"week":[{"day":"요일","title":"","hook":"","ctx":""}]},"reports":[{"id":"","kind":"stock|market|macro|timing","name":"","ticker":"","why":""}],"news":[{"cat":"","title":"","pts":["","",""],"press":"","url":""}],"points":[{"t":"","d":""}],"sectors":[{"name":"","why":"","names":[""]}]}`
   },
+  /* v17.00 매일 시장현황 · 세계현황 정리 — 핵심만, 어려운 말은 바로 밑에 쉬운 설명 */
+  world: {
+    tier: "main", web: 8, max: 12000, timeout: 250000,
+    system: BASE + `
+이번 작업: 바쁜 초보 투자자가 3분 안에 읽는 '오늘의 시장현황 · 세계현황' 한 장. 앱이 준 [시장 숫자]와 [후보 기사]를 먼저 읽고, 웹 검색(최대 8회)으로 지난 24~36시간의 큰 일(중앙은행·물가·고용, 미국 정책·관세, 중국·일본·유럽 경기, 전쟁·유가, 기술·반도체, 한국 정책·수급)을 확인한다. 주식시장에 영향을 주는 일만 고른다. 정치인 평가·정당 유불리는 쓰지 않는다.
+1) headline: 오늘을 한 문장으로(45자 이하, 결론). mood: 위험 선호|중립|위험 회피 중 하나 + moodWhy(50자 이하, 앱 숫자 근거).
+2) market: 정확히 5개 — 국내 증시 / 미국 증시 / 금리·환율 / 원자재 / 코인 순서. 각 {k, line:"핵심 한 줄(60자 이하, 앱 숫자 하나 이상)", why:"왜 그렇게 됐나(80자 이하, 사건·날짜. 모르면 빈칸)", so:"그래서 내 계좌엔(70자 이하)", easy:"어려운 말이 있으면 중학생도 알 쉬운 설명(70자 이하), 없으면 빈칸", conf:"상|중|하", src:"출처 이름", url:""}.
+3) world: 5~7개, 시장 영향이 큰 순서. 각 {area:"미국|한국|중국|일본|유럽|중동|신흥국|기술|에너지 중 하나", title:"24자 이하", what:"무슨 일(90자 이하, 누가·무엇을·언제)", why:"시장에 왜 중요한가(90자 이하, 원인→결과)", easy:"쉽게 말하면(80자 이하 — 비유나 생활 속 예로)", watch:"다음에 확인할 것(50자 이하, 날짜가 있으면 날짜)", impact:"상|중|하", dir:"호재|악재|엇갈림", assets:["영향받는 자산·업종 1~3개"], date:"MM/DD", conf:"상|중", src:"언론사·기관", url:""}. 확인하지 못한 일은 넣지 않는다(개수가 모자라도 된다).
+4) link: 위 일들이 서로 어떻게 이어지는지 2~3문장(각 60자 이하) — 예: 금리 → 환율 → 외국인 수급.
+5) terms: 위 글에 나온 어려운 말 4~6개 {t:"용어", easy:"한 문장 쉬운 뜻(55자 이하)", ex:"오늘 상황에 대입한 예(55자 이하)"}.
+6) next: 앞으로 7일 안에 볼 것 3~5개 {when:"MM/DD(요일)", what:"", why:"왜 보나(50자 이하)"} — [다가오는 일정]과 확인된 일정만.
+7) calm: 흔들릴 때 기억할 한 줄(50자 이하, 매매 지시 금지).
+문장은 '~요'로 끝나는 쉬운 말. 한 문장에 한 가지만. 앱 숫자는 표기 그대로, 웹 숫자는 출처가 있는 칸에만.
+출력: JSON 하나만 {"headline":"","mood":"","moodWhy":"","market":[{"k":"","line":"","why":"","so":"","easy":"","conf":"","src":"","url":""}],"world":[{"area":"","title":"","what":"","why":"","easy":"","watch":"","impact":"","dir":"","assets":[""],"date":"","conf":"","src":"","url":""}],"link":["",""],"terms":[{"t":"","easy":"","ex":""}],"next":[{"when":"","what":"","why":""}],"calm":""}`
+  },
   report: {
     tier: "main", web: 4, max: 7000, timeout: 240000,
     system: BASE + `
@@ -449,9 +467,11 @@ let THINK_OFF_OK = process.env.CLAUDE_THINK_OFF !== "0";
    ① 출력 한도에 생각 몫(CLAUDE_THINK_ROOM, 기본 8000)을 더 얹고 ② 생각을 줄이라는 신호(output_config.effort)를 같이 보낸다.
    effort 는 작업이 _effort 로 정한 값(없으면 보내지 않음). 모델이 effort 를 모르면(400) 빼고 다시 보낸다. 모델별로 기억한다 */
 const NO_OFF = {}, NO_EFFORT = {};
-async function callClaude(key, payload, ms, allowThinkOff) {
+export async function callClaude(key, payload, ms, allowThinkOff) {
+  /* v17.10 실행기 안에서는 같은 요청을 Claude Code(구독 로그인)로 보낸다 — 답 모양은 API와 똑같이 맞춰 돌려준다(scripts/claude-sub.mjs) */
+  if (globalThis.SM_SUB) return globalThis.SM_SUB.call(payload, ms);
   const ac = new AbortController(), tm = setTimeout(() => ac.abort(), Math.max(5000, ms));
-  const eff = payload._effort, base = Object.assign({}, payload); delete base._effort; const m = base.model;
+  const eff = payload._effort, base = Object.assign({}, payload); delete base._effort; delete base._task; delete base._schema; const m = base.model;
   const send = async (p) => { const r = await fetch(API, { method: "POST", signal: ac.signal, headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" }, body: JSON.stringify(p) }); const j = await r.json().catch(() => null); return { r, j }; };
   const emsg = (o) => String((o.j && o.j.error && o.j.error.message) || "");
   const roomy = () => { const q = Object.assign({}, base, { max_tokens: Math.min(+(process.env.CLAUDE_MAX_OUT || 32000), (base.max_tokens || 4000) + +(process.env.CLAUDE_THINK_ROOM || 8000)) }); if (eff && !NO_EFFORT[m]) q.output_config = Object.assign({}, base.output_config, { effort: eff }); return q; };
@@ -473,25 +493,31 @@ export function taskSystem(name, noBase) { const t = (TASKS[name] && TASKS[name]
 export function baseSystem() { return BASE; }   // v14.70 직접 물어보기용 프롬프트를 만들 때 쓴다
 export async function runClaude(body, key, used) {
   const T = TASKS[body.task];
+  /* v17.00 월 상한 확인 → 모든 호출의 비용을 장부에 더한다(_spend.js) */
+  const over = await spendGuard(); if (over) return over; let usd = 0;
+  const SUB = globalThis.SM_SUB || null;
+  const cc = async (k, p, ms, off) => { const o = await callClaude(k, Object.assign({ _task: body.task }, p), SUB ? 1200000 : ms, off); if (o && o.j && o.j.usage) usd += await spendAdd(body.task, o.j.model || p.model, o.j.usage); return o; };
   /* v14.00 실적 팔로업(받아오기)은 전용 모델을 쓴다 — FOLLOW_MODEL, 없으면 Opus 5.5. 글 작성 등 다른 작업은 그대로 ANTHROPIC_MODEL.
      전용 모델을 이 계정에서 쓸 수 없으면(404 · 모델 오류) 기본 모델로 한 번 더 보낸다 */
   const baseModel = T.tier === "fast" ? (process.env.ANTHROPIC_FAST_MODEL || "claude-haiku-5-5") : (process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5");
   let model = T.follow ? (process.env.FOLLOW_MODEL || "claude-opus-5-5") : baseModel, modelFell = null;
-  const max = +(process.env.CLAUDE_DAILY_MAX || 60), web = T.web && process.env.COPY_WEB !== "0" && body.web !== false;
-  const payload = { model, max_tokens: T.max, _effort: T.effort || undefined, system: T.system, messages: [{ role: "user", content: "오늘: " + kstDay() + " (한국 시간)\n\n" + clip(body.input, 60000) }] };
+  const max = +(process.env.CLAUDE_DAILY_MAX || (SUB ? 150 : 60)), web = T.web && process.env.COPY_WEB !== "0" && body.web !== false;
+  /* 구독 실행: 시간 제한(300초)이 없으니 ① 재무표 주소는 실행기가 먼저 열어 표를 글로 넣어 주고 ② 웹 작업은 원문 열람도 함께 연다 */
+  if (SUB && web && T.fetch && SUB.prep) body = Object.assign({}, body, { input: await SUB.prep(body.input) });
+  const payload = { model, max_tokens: T.max, _effort: T.effort || undefined, system: T.system, messages: [{ role: "user", content: "오늘: " + kstDay() + " (한국 시간)\n\n" + clip(body.input, SUB ? 240000 : 60000) }] };
   if (web) payload.tools = [{ type: "web_search_20250305", name: "web_search", max_uses: T.web, user_location: { type: "approximate", country: "KR", timezone: "Asia/Seoul" } }];
   /* v13.80 원문 읽기(web_fetch) — 검색에서 나온 주소의 본문을 읽는다. 추가 요금 없이 읽은 만큼 입력 토큰. 긴 글은 FOLLOW_FETCH_TOKENS(기본 25000)에서 자른다. API가 이 도구를 거절하면 빼고 다시 보낸다 */
-  if (web && T.fetch && process.env.COPY_FETCH !== "0") payload.tools.push({ type: "web_fetch_20250910", name: "web_fetch", max_uses: T.fetch, max_content_tokens: +(process.env.FOLLOW_FETCH_TOKENS || T.fetchTok || 14000) });
+  if (web && (T.fetch || SUB) && process.env.COPY_FETCH !== "0") payload.tools.push({ type: "web_fetch_20250910", name: "web_fetch", max_uses: T.fetch || 4, max_content_tokens: +(process.env.FOLLOW_FETCH_TOKENS || T.fetchTok || 14000) });
   /* v12.45 안정화: ① 웹 검색이 길어져 API가 'pause_turn'으로 잠깐 멈추면 이어서 다시 요청(최대 3번) ② JSON이 깨지면 빠른 모델로 형식만 고치는 한 번 더(내용은 그대로) ③ 실패하면 이유(stop)를 같이 알려 준다
      Vercel 함수 한도 300초 안에서 남은 시간을 나눠 쓴다 */
-  const t0 = Date.now(), left = () => Math.min(290000, +body.budgetMs || 290000) - (Date.now() - t0);   // v13.70 budgetMs: 한 실행에서 여러 번 부를 때 남은 시간만큼만
+  const t0 = Date.now(), left = () => (SUB ? 2400000 : Math.min(290000, +body.budgetMs || 290000)) - (Date.now() - t0);   // v13.70 budgetMs: 한 실행에서 여러 번 부를 때 남은 시간만큼만
   try {
     let blocks = [], j = null, r = null, turns = 0, nofetch = false, bumped = false, usage = { input_tokens: 0, output_tokens: 0 };
     for (;;) {
-      ({ r, j } = await callClaude(key, payload, Math.min(T.timeout, left() - (body.json ? 40000 : 5000)), true));   // v12.66 생각(thinking) 블록이 출력 한도를 먹지 않게 모든 작업에서 끔(모델이 거부하면 자동으로 설정 없이)
+      ({ r, j } = await cc(key, payload, Math.min(T.timeout, left() - (body.json ? 40000 : 5000)), true));   // v12.66 생각(thinking) 블록이 출력 한도를 먹지 않게 모든 작업에서 끔(모델이 거부하면 자동으로 설정 없이)
       if (r.status === 400 && payload.tools && payload.tools.some((t) => t.name === "web_fetch") && /web_fetch|tool/i.test(String(j && j.error && j.error.message || ""))) { payload.tools = payload.tools.filter((t) => t.name !== "web_fetch"); nofetch = true; continue; }
       if (T.follow && !modelFell && model !== baseModel && (r.status === 404 || (r.status === 400 && /model/i.test(String(j && j.error && j.error.message || ""))) || r.status === 403)) { modelFell = model + " 사용 불가(" + r.status + ") → " + baseModel; model = baseModel; payload.model = baseModel; continue; }
-      if (!r.ok || !j) return { ok: false, reason: "API_" + r.status, msg: clip(j && j.error && j.error.message, 240) || ("Claude API 오류 " + r.status) };
+      if (!r.ok || !j) return { ok: false, reason: (j && j.error && j.error.sub) || "API_" + r.status, msg: clip(j && j.error && j.error.message, 240) || ("Claude API 오류 " + r.status) };
       blocks = blocks.concat(j.content || []); if (j.usage) { usage.input_tokens += j.usage.input_tokens || 0; usage.output_tokens += j.usage.output_tokens || 0; }
       /* 글 없이 생각만 하다 출력 한도에 걸린 경우 — 한도를 키워 한 번 더(도구 결과가 없을 때만: 검색을 다시 하지 않게) */
       if (j.stop_reason === "max_tokens" && !bumped && left() > 80000 && !blocks.some((b) => b.type === "text" && b.text.trim()) && !blocks.some((b) => /tool/.test(b.type))) { bumped = true; blocks = []; payload.max_tokens = Math.min(+(process.env.CLAUDE_MAX_OUT || 32000), payload.max_tokens * 2); continue; }
@@ -507,7 +533,7 @@ export async function runClaude(body, key, used) {
       const tries = [{ model, tag: "같은 모델·웹 없이" }, { model: process.env.ANTHROPIC_FALLBACK_MODEL || process.env.ANTHROPIC_FAST_MODEL || "claude-haiku-5-5", tag: "대체 모델" }];
       for (const tr of tries) {
         if (left() < 40000) break;
-        const rr = await callClaude(key, { model: tr.model, max_tokens: T.max, system: T.system, messages: msgs }, Math.min(T.timeout, left() - 5000), false).catch(() => null);
+        const rr = await cc(key, { model: tr.model, max_tokens: T.max, system: T.system, messages: msgs }, Math.min(T.timeout, left() - 5000), false).catch(() => null);
         if (!rr || !rr.r.ok || !rr.j) continue;
         if (rr.j.usage) { usage.input_tokens += rr.j.usage.input_tokens || 0; usage.output_tokens += rr.j.usage.output_tokens || 0; }
         if (rr.j.stop_reason !== "refusal" && (rr.j.content || []).some((b) => b.type === "text" && b.text.trim())) { blocks = rr.j.content; j = rr.j; retry = "거절 → " + tr.tag + "(" + tr.model + ")"; break; }
@@ -521,9 +547,9 @@ export async function runClaude(body, key, used) {
     if ((!textNow || tooShort) && left() > 45000) {
       const ask = { role: "user", content: body.finishAsk || "검색은 여기까지. 지금까지 읽은 자료와 앱 숫자로 바로 결과를 써 줘. 다른 말 없이 " + (body.json ? "JSON 하나만." : body.task === "analyst" ? "'## 서술형'으로 시작해 '## 카드형' 블록까지, 처음 요청한 답변 형식 그대로." : "결과만.") };
       let f1 = null;
-      if (blocks.length) { try { f1 = await callClaude(key, { model, max_tokens: T.max, _effort: T.effort || undefined, system: T.system, messages: payload.messages.concat([{ role: "assistant", content: blocks.filter((b) => b.type !== "thinking" && b.type !== "redacted_thinking") }, ask]) }, Math.min(T.timeout, left() - 30000), true); } catch (e) { f1 = null; } }
-      if (tooShort && !blocks.length) { try { f1 = await callClaude(key, { model, max_tokens: T.max, _effort: T.effort || undefined, system: T.system, messages: [payload.messages[0], { role: "assistant", content: "(자료를 충분히 찾지 못했다)" }, ask] }, Math.min(T.timeout, left() - 10000), true); } catch (e) { f1 = null; } }
-      if (!tooShort && !(f1 && f1.r.ok && f1.j && (f1.j.content || []).some((b) => b.type === "text" && b.text.trim())) && left() > 45000) { try { f1 = await callClaude(key, { model, max_tokens: T.max, _effort: T.effort || undefined, system: T.system, messages: [payload.messages[0], { role: "user", content: "(웹 검색 없이) 위 앱 숫자와 후보 기사만으로 바로 결과를 써 줘. 다른 말 없이 " + (body.json ? "JSON 하나만." : "결과만.") }] }, Math.min(T.timeout, left() - 5000), true); } catch (e) { f1 = null; } }
+      if (blocks.length) { try { f1 = await cc(key, { model, max_tokens: T.max, _effort: T.effort || undefined, system: T.system, messages: payload.messages.concat([{ role: "assistant", content: blocks.filter((b) => b.type !== "thinking" && b.type !== "redacted_thinking") }, ask]) }, Math.min(T.timeout, left() - 30000), true); } catch (e) { f1 = null; } }
+      if (tooShort && !blocks.length) { try { f1 = await cc(key, { model, max_tokens: T.max, _effort: T.effort || undefined, system: T.system, messages: [payload.messages[0], { role: "assistant", content: "(자료를 충분히 찾지 못했다)" }, ask] }, Math.min(T.timeout, left() - 10000), true); } catch (e) { f1 = null; } }
+      if (!tooShort && !(f1 && f1.r.ok && f1.j && (f1.j.content || []).some((b) => b.type === "text" && b.text.trim())) && left() > 45000) { try { f1 = await cc(key, { model, max_tokens: T.max, _effort: T.effort || undefined, system: T.system, messages: [payload.messages[0], { role: "user", content: "(웹 검색 없이) 위 앱 숫자와 후보 기사만으로 바로 결과를 써 줘. 다른 말 없이 " + (body.json ? "JSON 하나만." : "결과만.") }] }, Math.min(T.timeout, left() - 5000), true); } catch (e) { f1 = null; } }
       if (f1 && f1.r.ok && f1.j) { finish = f1.j.stop_reason || "finish"; blocks = blocks.concat(f1.j.content || []); if (f1.j.usage) { usage.input_tokens += f1.j.usage.input_tokens || 0; usage.output_tokens += f1.j.usage.output_tokens || 0; } }
     }
     const texts = blocks.filter((b) => b.type === "text").map((b) => b.text), text = texts.join("");
@@ -533,7 +559,7 @@ export async function runClaude(body, key, used) {
     const searches = blocks.filter((b) => b.type === "server_tool_use").map((b) => b.input && b.input.query).filter(Boolean);
     const fetched = blocks.filter((b) => b.type === "server_tool_use" && b.name === "web_fetch").map((b) => b.input && b.input.url).filter(Boolean);
     fetched.forEach((u) => { if (!seen[u]) { seen[u] = 1; src.push({ t: clip(u.replace(/^https?:\/\/(www\.)?/, ""), 70), u }); } });
-    const out = { ok: true, task: body.task, model: (j && j.model) || model, text, sources: src.slice(0, 12), searches, fetched, nofetch, firstStop, tooShort, modelFell, used, max, stop: j.stop_reason, finish, turns, usage, blocks: kinds, retry };
+    const out = { ok: true, task: body.task, model: (j && j.model) || model, text, sources: src.slice(0, 12), searches, fetched, nofetch, firstStop, tooShort, modelFell, used, max, stop: j.stop_reason, finish, turns, usage, usd: +usd.toFixed(4), blocks: kinds, retry };
     if (body.json) {
       out.data = pickJson(text); if (out.data && out.data._truncated) { out.truncated = true; delete out.data._truncated; }
       if (!out.data) { const all = pickJsonAll(text); if (all[0] && Object.keys(all[0]).length) out.data = all[0]; }   // 머리말의 { 때문에 못 읽은 경우
@@ -546,7 +572,7 @@ export async function runClaude(body, key, used) {
       }
       if (!out.data && left() > 25000) {   // 형식만 고치기 — 빠른 모델 · 웹 없음 · 횟수에 안 셈
         const schema = String(T.system).split("출력:").pop().trim();
-        const fix = await callClaude(key, { model: process.env.ANTHROPIC_FAST_MODEL || "claude-haiku-5-5", max_tokens: Math.max(4000, T.max), system: "너는 JSON 정리기다. 아래 [원문]에 담긴 내용을 [형식]에 맞는 올바른 JSON 하나로만 출력한다. 내용·숫자·출처는 한 글자도 바꾸거나 더하지 않는다. 문자열 안의 큰따옴표는 ‘ ’로 바꾼다. 원문이 중간에 끊겼으면 있는 내용만 담고, 없는 칸은 빈 문자열·빈 배열로 둔다. JSON 외의 말 금지.", messages: [{ role: "user", content: "[형식]\n" + schema + "\n\n[원문]\n" + clip(text, 40000) }] }, left() - 3000).catch(() => null);
+        const fix = await cc(key, { model: process.env.ANTHROPIC_FAST_MODEL || "claude-haiku-5-5", max_tokens: Math.max(4000, T.max), system: "너는 JSON 정리기다. 아래 [원문]에 담긴 내용을 [형식]에 맞는 올바른 JSON 하나로만 출력한다. 내용·숫자·출처는 한 글자도 바꾸거나 더하지 않는다. 문자열 안의 큰따옴표는 ‘ ’로 바꾼다. 원문이 중간에 끊겼으면 있는 내용만 담고, 없는 칸은 빈 문자열·빈 배열로 둔다. JSON 외의 말 금지.", messages: [{ role: "user", content: "[형식]\n" + schema + "\n\n[원문]\n" + clip(text, 40000) }] }, left() - 3000).catch(() => null);
         const ft = fix && fix.j && (fix.j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
         out.data = ft ? pickJson(ft) : null; if (out.data && need && !has(out.data)) { out.gotKeys = Object.keys(out.data).slice(0, 14); out.data = null; } if (out.data) { out.repaired = true; delete out.data._truncated; }
       }
@@ -558,13 +584,31 @@ export async function runClaude(body, key, used) {
   }
 }
 
+/* v17.10 카드 기획 · 그림처럼 작은 단발 작업 — 도구 없이 한 번 묻는다. schema 를 주면 그 모양의 JSON(out), 아니면 글(text).
+   images: data:image/... 주소 목록(참고 그림) */
+export async function askClaude(o) {
+  const over = await spendGuard(); if (over) return over;
+  const key = process.env.ANTHROPIC_API_KEY || (globalThis.SM_SUB ? "sub" : ""); if (!key) return NO_AI;
+  const sub = !!globalThis.SM_SUB, model = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
+  const imgs = (o.images || []).map((u) => { const m = String(u).match(/^data:(image\/(?:png|jpeg|webp|gif));base64,(.+)$/); return m ? { type: "image", source: { type: "base64", media_type: m[1], data: m[2] } } : null; }).filter(Boolean);
+  const sys = o.system + (o.schema && !sub ? "\n\n답은 아래 JSON 스키마에 맞는 JSON 하나만. 다른 말 금지.\n" + JSON.stringify(o.schema) : "");
+  try {
+    const { r, j } = await callClaude(key, { model, max_tokens: o.max || 6000, _task: o.task, _effort: o.effort, _schema: sub ? o.schema : undefined, system: sys, messages: [{ role: "user", content: imgs.length ? [{ type: "text", text: o.user }].concat(imgs) : o.user }] }, o.ms || 240000, true);
+    if (!r.ok || !j) return { ok: false, reason: (j && j.error && j.error.sub) || "API_" + r.status, msg: clip(j && j.error && j.error.message, 240) || "Claude 오류 " + r.status };
+    if (j.usage) await spendAdd(o.task, j.model || model, j.usage);
+    const text = (j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
+    if (j.stop_reason === "refusal" && !text.trim()) return { ok: false, reason: "REFUSED", msg: "Claude가 이 요청에는 답하지 않았어요" };
+    if (!o.schema) return text.trim() ? { ok: true, text, model: j.model || model } : { ok: false, reason: "EMPTY", msg: "답이 비어 있어요" };
+    const out = pickJson(text); return out ? { ok: true, out, model: j.model || model } : { ok: false, reason: "BAD_JSON", msg: "답의 형식을 읽지 못했어요" };
+  } catch (e) { return { ok: false, reason: e.name === "AbortError" ? "TIMEOUT" : "ERROR", msg: e.name === "AbortError" ? "시간이 너무 걸려 멈췄어요" : clip(e.message, 160) }; }
+}
+
 /* ============================================================ v12.49 긴 작업은 '시작 → 백그라운드 실행 → 결과 조회' 로
    휴대폰·모바일망에서 2~3분짜리 HTTP 한 통을 열어 두면 중간에 끊긴다(Failed to fetch). 그래서
    ① POST {task,input} → 즉시 {ok:true, job:ID} 로 답하고 Vercel waitUntil 로 뒤에서 계속 돌린다(함수 한도 300초 안).
    ② 클라이언트가 POST {job:ID} 로 몇 초마다 물어보면 Redis 에 적힌 상태/결과를 돌려준다(연결은 매번 짧다).
    waitUntil 이나 Redis 가 없으면 예전처럼 한 통으로 처리한다.
    ============================================================ */
-async function jobGet(rc, id) { try { const t = await getJsonGzText(rc, "sm:job:" + id); return t ? JSON.parse(t) : null; } catch (e) { return null; } }
 async function jobSet(rc, id, obj) { try { await setJsonGz(rc, "sm:job:" + id, obj, 1800); } catch (e) {} }
 export async function claudeHandler(req, res) {
   res.setHeader("Cache-Control", "no-store");
@@ -573,8 +617,6 @@ export async function claudeHandler(req, res) {
   if (!body) return res.status(400).json({ ok: false, reason: "본문 필요" });
   // v12.70 수동 모드: 운영자가 claude.ai에 직접 붙여넣을 수 있게 작업 지시문만 돌려준다 (API 키 불필요 · 운영자 토큰은 channel.js에서 확인)
   if (body.prompt) { const T = TASKS[body.task]; if (!T) return res.status(200).json({ ok: false, reason: "NO_TASK" }); return res.status(200).json({ ok: true, task: body.task, system: T.system, web: T.web || 0, max: T.max || 0 }); }
-  const key = process.env.ANTHROPIC_API_KEY;
-  if (!key) return res.status(200).json({ ok: false, reason: "NO_KEY", msg: "Vercel 환경변수에 ANTHROPIC_API_KEY가 없어요" });
   const rc = redisConf();
   // v12.50 오늘 브리핑 하루치 — 어느 기기에서 열어도 같은 결과 (3일 보관). 결과를 받은 쪽이 저장(PUT)하고, 다른 기기는 불러온다(GET)
   if (body.today) {
@@ -586,14 +628,15 @@ export async function claudeHandler(req, res) {
   // 결과 조회
   if (body.job) {
     if (!rc) return res.status(200).json({ ok: false, reason: "NO_REDIS" });
-    const J = await jobGet(rc, String(body.job).slice(0, 40));
-    if (!J) return res.status(200).json({ ok: false, reason: "NO_JOB", msg: "작업을 찾지 못했어요(만료)" });
-    return res.status(200).json(J.st === "done" ? Object.assign({ job: body.job }, J.out) : { ok: true, pending: true, job: body.job, st: J.st, at: J.at, task: J.task, sec: Math.round((Date.now() - J.at) / 1000) });
+    return res.status(200).json(await jobView(rc, body.job));
   }
   const T = TASKS[body.task];
   if (!T || !body.input) return res.status(400).json({ ok: false, reason: "task·input 필요" });
+  /* v17.10 기본: 내 Claude(구독)로 돌린다 — 대기열에 넣고 작업 번호를 돌려준다. API는 설정에서 직접 바꿨을 때만 */
+  if (await useQueue(rc)) return res.status(200).json(await enqueue(rc, "claude", { task: body.task, input: clip(body.input, 60000), json: body.json, web: body.web, need: body.need, sync: true }, { task: body.task }));
+  const key = process.env.ANTHROPIC_API_KEY || (globalThis.SM_SUB ? "sub" : ""); if (!key) return res.status(200).json(NO_AI);
   // 하루 상한
-  const max = +(process.env.CLAUDE_DAILY_MAX || 60), dayKey = "sm:claude:" + kstDay(); let used = 0;
+  const max = +(process.env.CLAUDE_DAILY_MAX || (globalThis.SM_SUB ? 150 : 60)), dayKey = "sm:claude:" + kstDay(); let used = 0;
   if (rc) { try { used = +(await redisCmd(rc, ["INCR", dayKey])) || 0; if (used === 1) await redisCmd(rc, ["EXPIRE", dayKey, String(3 * 86400)]); } catch (e) {} }
   if (used > max) return res.status(200).json({ ok: false, reason: "DAILY_MAX", msg: "오늘 Claude 작업 횟수(" + max + "회)를 다 썼어요 — CLAUDE_DAILY_MAX로 늘릴 수 있어요" });
   // 백그라운드 실행이 가능하면 작업 번호만 바로 돌려준다

@@ -7,7 +7,7 @@
    자동 실행 없음 — AI는 [기획하기]·[이미지 만들기]를 누를 때만.
    ============================================================ */
 var AI_SKIP = /^(우상향연구소|@?uphill\.lab|UPHILL\.LAB · 우상향연구소|\d+\s*\/\s*\d+|저장|[·•\-–—›→↗]|.)$/;
-var AI_MODE_NM = { app: ["앱 카드", "AI 없음 · 무료"], bg: ["배경만 AI", "글·숫자는 앱(정확)"], full: ["전부 AI", "글·문구까지 AI가 그림"] };
+var AI_MODE_NM = { app: ["앱 카드", "AI 없음 · 무료"], bg: ["배경만 Claude", "글·숫자는 앱(정확)"], full: ["전부 Claude", "그림·배치까지 Claude가"] };
 var AI_LAST_MODE = "app";
 try { AI_LAST_MODE = localStorage.getItem("sm.aiMode") || "app"; } catch (e) {}
 
@@ -67,20 +67,20 @@ function aiDeck(ctx) {
     return cardsNewsFetch(briefState.result).catch(function () { return []; }).then(function () {
       return cap(function () {
         CARD_STYLE = "event"; CARD_UNIT = briefState.market === "coin" ? "코인" : ""; CARD_MKT = cMktInfo(briefState.result); CARD_SERIES = CARD_MKT ? "DAILY · " + CARD_MKT.name + " 전일 정리" : "DAILY · 전일 정리";
-        var l = cardsBrief(), iss = issuesCompute(briefState.recent, { market: briefState.market, popular: briefState.popular, mode: briefState.result.mode });
-        if (l.length && iss && iss.length) l.unshift({ name: "0_핵심이슈5", cv: issuesCard(iss) });
-        return l;
+        return ulDeckWrap(function () { var l = cardsBrief(), iss = issuesCompute(briefState.recent, { market: briefState.market, popular: briefState.popular, mode: briefState.result.mode });
+          if (l.length && iss && iss.length) l.unshift({ name: "0_핵심이슈5", cv: issuesCard(iss) });
+          return l; }, cBriefCover(briefState.result));
       });
     });
   }
-  if (kind === "channel") return Promise.resolve(cap(function () { CARD_STYLE = "regular"; CARD_SERIES = "CHANNEL · " + cDate(Date.now()); var l = cardsChannel(); if (l.length && chState.issues && chState.issues.length) l.unshift({ name: "0_핵심이슈5", cv: issuesCard(chState.issues) }); return l; }));
+  if (kind === "channel") return Promise.resolve(cap(function () { CARD_STYLE = "regular"; CARD_SERIES = "CHANNEL · " + cDate(Date.now()); return ulDeckWrap(function () { var l = cardsChannel(); if (l.length && chState.issues && chState.issues.length) l.unshift({ name: "0_핵심이슈5", cv: issuesCard(chState.issues) }); return l; }, cChannelCover()); }));
   if (kind === "per") {
     var S = PER_SETS[arg], V = perVerify(arg); draft = !!(S.mode && (V.hard || V.early));
     var need = arg === "monthPreview" || arg === "monthReview" ? PER_SEASON.map(function (a) { return a[0]; }) : [];
-    return perLoad(need).then(function () { var r = cap(function () { return perCards(arg, draft); }); r.draft = draft; return r; });
+    return perLoad(need).then(function () { var r = cap(function () { return ulDeckWrap(function () { return perCards(arg, draft); }, cPerCover(arg)); }); r.draft = draft; return r; });
   }
   if (kind === "story") return storyPrepare(arg).then(function () { if (!storyReady(arg.split(":")[0])) throw new Error("연구노트 데이터가 아직 준비되지 않았어요(채널 화면 계산 후)"); return cap(function () { return storyCards(arg); }); });
-  if (kind === "policy") { var pl = pubPolicyAll().filter(function (p) { return p.id === arg; })[0]; return Promise.resolve(cap(function () { return pubPolicyCards(pl); })); }
+  if (kind === "policy") { var pl = pubPolicyAll().filter(function (p) { return p.id === arg; })[0]; return Promise.resolve(cap(function () { return ulDeckWrap(function () { return pubPolicyCards(pl); }, { small: "정책 정리", hook: function (H) { return H[0]; }, sub: "조건과 숫자를 표로 정리했어요. 신청 전에 공식 자료를 꼭 확인하세요.", ask: "해당되는 조건이 있나요?" }); })); }
   if (kind === "cal") return Promise.resolve(cap(function () { return [{ name: "이번 주 일정", cv: pubCalCard() }]; }));
   if (kind === "term") return Promise.resolve(cap(function () { return [{ name: "용어 한 입", cv: pubTermCard(pubTerm(pubState.termOffset)) }]; }));
   if (kind === "issues") return Promise.resolve(cap(function () { var l = chState.issues && chState.issues.length ? chState.issues : issuesCompute(briefState.recent, { market: briefState.market }); return [{ name: "핵심 이슈 5", cv: issuesCard(l) }]; }));
@@ -235,7 +235,7 @@ function aiFullCard(st) {   // v12.22 전부 AI: 받은 2:3 이미지를 고른 
 
 /* ---------- ④ 작업창 ---------- */
 function aiTok2() { return typeof ocTok === "function" ? ocTok() : ""; }
-function aiCall(body) { return fetch("/api/channel?op=ai", { method: "POST", headers: { "x-owner": aiTok2(), "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(function (r) { return r.json().catch(function () { return { ok: false, reason: "HTTP_" + r.status }; }); }); }
+function aiCall(body) { return fetch("/api/channel?op=ai", { method: "POST", headers: { "x-owner": aiTok2(), "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(function (r) { return r.json().catch(function () { return { ok: false, reason: "HTTP_" + r.status }; }); }).then(function (j) { return smJobWait(j); }); }   // v17.10 내 Claude가 끝낼 때까지 기다린다
 function aiLoadImg(u) { return new Promise(function (ok, no) { var im = new Image(); im.onload = function () { ok(im); }; im.onerror = function () { no(new Error("이미지를 열지 못했어요")); }; im.src = u; }); }
 /* v10.5 카드 만들기 화면에서: 직접 쓴 내용 + 고른 양식으로 AI 작업창 열기 */
 function aiOpenCustom(text, tpl, title) {
@@ -283,7 +283,7 @@ function aiStudio(cfg) {
     '<label class="aiLbl">원하는 카드 형태·의견<textarea class="aiReq" placeholder="예) 질문형 제목, 초보 관점, 급락 쪽 강조, 순위 대신 체크리스트 (Ctrl+Enter = 만들기)"></textarea></label>' +
     '<div class="aiLib"></div>' +
     '<label class="aiLbl">카드 양식 <small>양식집 틀을 고르면 그 틀 안에 내용만 들어가요 — 크기는 위 \'게시형/릴스형\' 선택을 따라요 (' + aiSizeTxt() + ')</small><select class="aiTpl"><option value="">기본 (자유 구성)</option>' + (typeof TPL_CAT !== "undefined" ? Object.keys(TPL_CAT).filter(function (k) { return k !== "calendar"; }).map(function (k) { return '<option value="' + k + '"' + (k === st.tpl ? ' selected' : '') + '>' + TPL_CAT[k].icon + ' ' + TPL_CAT[k].name + ' — ' + TPL_CAT[k].desc + '</option>'; }).join("") : "") + '</select></label>' +
-    '<label class="aiLbl">AI 사용 범위</label><div class="aiModes">' + Object.keys(AI_MODE_NM).map(function (k) { return '<button data-mode="' + k + '"><b>' + AI_MODE_NM[k][0] + '</b><small>' + AI_MODE_NM[k][1] + '</small></button>'; }).join("") + '</div>' +
+    '<label class="aiLbl">Claude에게 맡길 범위</label><div class="aiModes">' + Object.keys(AI_MODE_NM).map(function (k) { return '<button data-mode="' + k + '"><b>' + AI_MODE_NM[k][0] + '</b><small>' + AI_MODE_NM[k][1] + '</small></button>'; }).join("") + '</div>' +
     '<button class="primary aiMake" data-plan>만들기</button><div class="aiCost"></div></div></div>' +
     '<div class="aiPanel aiRes" data-p="3"><h4><i>3</i>결과 · 검증 <small>왼쪽 재료와 가운데 카드, 오른쪽 숫자 검사를 함께 보세요</small></h4>' +
     '<div class="aiBanner">②에서 <b>만들기</b>를 누르면 여기에 결과가 나와요. AI는 버튼을 누를 때만 호출돼요.</div>' +
@@ -302,7 +302,7 @@ function aiStudio(cfg) {
   $a('[data-p="2"]').addEventListener("focusin", function () { if (!st.plan) step(2); });
   Array.prototype.forEach.call(el.querySelectorAll("[data-step]"), function (d) { d.onclick = function () { var t = $a('[data-p="' + d.getAttribute("data-step") + '"]'); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" }); }; });
   // AI 사용 범위
-  var COST = { app: "앱 카드: 의견·참고가 없으면 AI 없이 무료 · 있으면 AI 기획 1회(약 50원)", bg: "배경만 AI: 기획 1회 + 배경 이미지 1장 (약 80~140원) · 글·숫자는 앱이 그려 정확", full: "전부 AI: 기획 1회 + 이미지 1장 + 글자 읽기 1회 (약 100~170원) · 이미지 속 글자를 원본과 대조" };
+  var COST = { app: "의견·참고가 없으면 Claude 없이 바로 만들어요. 있으면 Claude가 기획을 한 번 해요(1~2분).", bg: "Claude가 기획하고 배경 그림을 그려요(3~5분). 글·숫자는 앱이 얹어 정확해요.", full: "Claude가 그림과 배치까지 카드 전체를 그려요(4~8분). 숫자는 원본과 다시 대조해요." };
   function setMode(m) {
     st.mode = m; AI_LAST_MODE = m; try { localStorage.setItem("sm.aiMode", m); } catch (e) {}
     Array.prototype.forEach.call(el.querySelectorAll("[data-mode]"), function (b) { b.classList.toggle("on", b.getAttribute("data-mode") === m); });
@@ -348,13 +348,13 @@ function aiStudio(cfg) {
     var b = this, req = $a(".aiReq").value.trim(), kick = $a(".aiKick").value.trim(), goal = $a(".aiGoal").value;
     var useAi = st.mode === "full" || (st.mode === "bg" && !st.bgFixed) || !!req || st.imgs.length || st.refLines.length || $a(".aiGoal").selectedIndex > 0 || !!st.presetData;   // v10.7 보관 배경을 다시 쓰면 AI 호출 없이
     if (!st.lines.length) { alert("①에 재료(원본 데이터)를 넣어 주세요."); return; }
-    b.disabled = true; b.textContent = useAi ? "AI가 기획하는 중… (10~60초)" : "만드는 중…"; step(3);
+    b.disabled = true; b.textContent = useAi ? "Claude가 기획하는 중… (1~2분)" : "만드는 중…"; step(3);
     $a(".aiRes").scrollIntoView({ behavior: "smooth", block: "start" });
     var request = ["목적: " + goal, kick ? "말머리는 '" + kick + "'로" : "", req, st.tpl && typeof TPL_HINT !== "undefined" ? "카드 양식(반드시 이 모양으로): " + TPL_HINT[st.tpl] : "", st.presetData && typeof libPresetText === "function" ? libPresetText(st.presetData) : "", st.styleVisual ? "이미지 분위기(visual)는 다음과 같게: " + st.styleVisual : ""].filter(Boolean).join("\n");
     var p = !useAi ? Promise.resolve({ plan: aiRulePlan(st), by: "기본 구성(앱 데이터 그대로 · AI 없음)" }) :
       aiCall({ mode: "plan", aspect: typeof hubSize === "function" && hubSize() === "reel" ? "9:16" : "4:5", title: st.title, deck: st.deckNames.join(", "), lines: st.lines.map(function (l) { return { id: l.id, text: (l.card ? "[" + l.card + "] " : "") + l.text }; }), request: request, images: st.imgs }).then(function (j) {
-        if (j && j.ok && j.out) return { plan: aiCleanPlan(j.out), by: "AI 기획 · " + j.model + (j.tries && j.tries.length > 1 ? " (" + j.tries.join(" → ") + ")" : "") };
-        throw new Error((OC_REASON[j && j.reason] || (j && j.reason) || "알 수 없음") + (j && j.detail ? " — " + j.detail : "") + (j && j.tries ? " [" + j.tries.join(" → ") + "]" : ""));
+        if (j && j.ok && j.out) return { plan: aiCleanPlan(j.out), by: "Claude 기획 · " + String(j.model || "").replace(/^claude-/, "") };
+        throw new Error(ocWhy(j));
       });
     p.then(function (r) {
       if (kick) r.plan.kicker = kick;
@@ -362,7 +362,7 @@ function aiStudio(cfg) {
       st.plan = r.plan; st.planBy = r.by; st.ocr = null; if (!st.bgFixed) st.bgImg = null; st.fullImg = null; $a("[data-libsave]").hidden = false; b.disabled = false; b.textContent = "다시 만들기";
       $a("[data-save]").disabled = false; setMode(st.mode);
       if (st.mode === "app") return;
-      if (st.mode === "bg" && st.bgFixed && st.bgImg) { render(); banner("ok", "보관한 배경 위에 그렸어요 — 이미지 생성 없이 0원"); return; }
+      if (st.mode === "bg" && st.bgFixed && st.bgImg) { render(); banner("ok", "보관한 배경 위에 그렸어요 — 새로 그리지 않았어요"); return; }
       return makeImage();
     }).catch(function (e) { b.disabled = false; b.textContent = st.plan ? "다시 만들기" : "만들기"; banner("bad", "AI 기획 실패: " + e.message + " — '앱 카드'를 고르면 AI 없이 만들 수 있어요."); });
   };
@@ -370,18 +370,19 @@ function aiStudio(cfg) {
   function makeImage() {
     if (!st.plan) { alert("먼저 ②에서 만들기를 눌러 주세요."); return Promise.resolve(); }
     st.bgFixed = false;   // '다시'를 누르면 새로 생성
-    var b = $a("[data-img]"), scope = st.mode === "bg" ? "bg" : "full"; b.hidden = false; b.disabled = true; b.textContent = "이미지 만드는 중… (20~90초)";
-    banner("info", scope === "bg" ? "AI가 배경을 그리는 중이에요. 글·숫자는 앱이 그 위에 정확히 그려요." : "AI가 카드 전체를 그리는 중이에요. 다 되면 이미지 속 글자를 다시 읽어 원본과 대조해요.");
+    var b = $a("[data-img]"), scope = st.mode === "bg" ? "bg" : "full"; b.hidden = false; b.disabled = true; b.textContent = "Claude가 그리는 중… (2~6분)";
+    banner("info", scope === "bg" ? "Claude가 배경을 그리는 중이에요. 글·숫자는 앱이 그 위에 정확히 얹어요." : "Claude가 카드 전체를 그리고, 그린 것을 직접 보며 다듬는 중이에요. 다 되면 카드의 숫자를 원본과 대조해요.");
     return aiCall({ mode: "image", scope: scope, plan: st.plan, aspect: typeof hubSize === "function" && hubSize() === "reel" ? "9:16" : "4:5" }).then(function (j) {
-      if (!(j && j.ok && j.image)) throw new Error((j && (j.reason || "")) + (j && j.tries ? " [" + j.tries.join(" → ") + "]" : ""));
-      st.imgModel = j.model;
+      if (!(j && j.ok && j.image)) throw new Error((j && (j.msg || j.reason)) || "답이 없어요");
+      st.imgModel = String(j.model || "").replace(/^claude-/, "") + (j.checked === 2 ? "(보고 고침)" : j.checked ? "(눈으로 확인)" : "");
+      if (scope === "full" && j.svg) return smSvgCard(j.svg, j.w, j.h).then(function (r) { st.fullImg = r.cv; st.fullUrl = null; st.ocr = r.lines; b.disabled = false; render(); });   // 글자를 앱 글꼴로 다시 얹으므로 그대로 대조할 수 있다
       return aiLoadImg(j.image).then(function (im) {
         if (scope === "bg") { st.bgImg = im; b.disabled = false; render(); return; }
         st.fullImg = im; st.fullUrl = j.image; st.ocr = null; render();
         b.textContent = "글자 읽는 중…";
         return aiCall({ mode: "read", image: j.image }).then(function (k) { st.ocr = k && k.ok ? k.lines : ["(읽기 실패: " + ((k && k.reason) || "") + ")"]; b.disabled = false; render(); });
       });
-    }).catch(function (e) { b.disabled = false; banner("bad", "이미지 실패: " + e.message); }).then(function () { setMode(st.mode); });
+    }).catch(function (e) { b.disabled = false; banner("bad", "그림을 만들지 못했어요: " + e.message); }).then(function () { setMode(st.mode); });
   }
   $a("[data-img]").onclick = makeImage;
   // 레이어
@@ -401,7 +402,7 @@ function aiStudio(cfg) {
     $a(".aiLay").hidden = st.mode === "full";
     Array.prototype.forEach.call(el.querySelectorAll("[data-ly]"), function (x) { x.classList.toggle("active", x.getAttribute("data-ly") === st.ly); });
     if (st.mode === "full") {
-      if (!st.fullImg) { $a(".aiPh").hidden = false; $a(".aiPh").innerHTML = "AI가 카드 전체를 그리는 중이에요"; img.hidden = true; st.url = null; }
+      if (!st.fullImg) { $a(".aiPh").hidden = false; $a(".aiPh").innerHTML = "Claude가 카드 전체를 그리는 중이에요"; img.hidden = true; st.url = null; }
       else { url = aiFullCard(st).toDataURL("image/jpeg", 0.92); }
     } else {
       var draw = function () { return st.tpl && typeof tplFromPlan === "function" ? (tplFromPlan(st.tpl, st.plan, st) || aiPlanCard(st)) : aiPlanCard(st); };
@@ -428,10 +429,10 @@ function aiStudio(cfg) {
       st.ocrExp = exp;
     }
     st.lock = !!(badF.length || badI || badD.length || (ocrMiss && ocrMiss.length) || st.draft || (st.mode === "full" && !st.ocr));
-    var msg = st.mode === "full" && !st.fullImg ? ["info", "기획 완료 · " + st.planBy + " — AI 이미지를 기다리는 중이거나 실패했어요. <b>이미지만 다시</b>를 눌러 보세요."] :
+    var msg = st.mode === "full" && !st.fullImg ? ["info", "기획 완료 · " + st.planBy + " — 그림을 기다리는 중이거나 실패했어요. <b>이미지만 다시</b>를 눌러 보세요."] :
       st.lock ? ["bad", "확인 필요: " + [badI ? "근거 줄에 없는 값 " + badI + "개" : "", badF.length ? "원본에 없는 숫자 " + badF.length + "개(" + badF.slice(0, 3).join(", ") + ")" : "", badD.length ? "카드에 그려진 숫자 중 원본에 없는 것 " + badD.join(", ") : "", ocrMiss && ocrMiss.length ? "이미지에서 못 찾은 값 " + ocrMiss.join(", ") : "", st.mode === "full" && !st.ocr ? "이미지 글자 읽는 중" : "", st.draft ? "검토용(구간 미확정)" : ""].filter(Boolean).join(" · ") + " — 오른쪽에서 고치세요"] :
-      ["ok", (st.mode === "full" ? "이미지 속 글자에서 기대한 값 " + (st.ocrExp || []).length + "개를 모두 찾았어요" : "카드의 모든 숫자·값이 원본 데이터에 있어요") + " · " + st.planBy + (st.mode !== "app" && st.imgModel ? " · 이미지 " + st.imgModel : "") + " — 그래도 최종 확인은 직접 해 주세요"];
-    if (st.mode === "bg" && !st.bgImg) msg = ["info", "기획 완료 · " + st.planBy + " — AI 배경을 기다리는 중이에요(지금은 앱 배경). 실패하면 <b>배경만 다시</b>."];
+      ["ok", (st.mode === "full" ? "카드에 적힌 글자에서 기대한 값 " + (st.ocrExp || []).length + "개를 모두 찾았어요" : "카드의 모든 숫자·값이 원본 데이터에 있어요") + " · " + st.planBy + (st.mode !== "app" && st.imgModel ? " · 그림 " + st.imgModel : "") + " — 그래도 최종 확인은 직접 해 주세요"];
+    if (st.mode === "bg" && !st.bgImg) msg = ["info", "기획 완료 · " + st.planBy + " — 배경 그림을 기다리는 중이에요(지금은 앱 배경). 실패하면 <b>배경만 다시</b>."];
     banner(msg[0], msg[1]);
     srcRender();
     chkRender(its, itChk);
@@ -439,7 +440,7 @@ function aiStudio(cfg) {
   function chkRender(its, itChk) {
     var p = st.plan, body = $a(".aiChkBody"), focus = document.activeElement && body.contains(document.activeElement) ? document.activeElement.getAttribute("data-k") : null;
     var h = "";
-    if (st.mode === "full") h += '<div class="aiOcr"><b>이미지에서 읽은 글자로 대조</b><div>' + (!st.fullImg ? "이미지를 만들면 AI가 글자를 다시 읽어 원본과 대조해요." : !st.ocr ? "글자 읽는 중…" : (st.ocrExp || []).length + "개 기대값 중 " + ((st.ocrExp || []).length - (st.ocrExp || []).filter(function (x) { return aiNorm(st.ocr.join(" ")).indexOf(aiNorm(x)) < 0; }).length) + "개 확인") + '</div>' + (st.ocr ? '<details><summary>읽은 글자 전체</summary><pre>' + escapeHtml(st.ocr.join("\n")) + '</pre></details>' : '') + '<div class="briefDim" style="font-size:11.5px">전부 AI 모드에서 글을 고치면 <b>이미지 다시</b>를 눌러야 반영돼요.</div></div>';
+    if (st.mode === "full") h += '<div class="aiOcr"><b>카드에 적힌 글자로 대조</b><div>' + (!st.fullImg ? "카드를 그리면 적힌 글자를 모두 원본과 대조해요." : !st.ocr ? "글자 읽는 중…" : (st.ocrExp || []).length + "개 기대값 중 " + ((st.ocrExp || []).length - (st.ocrExp || []).filter(function (x) { return aiNorm(st.ocr.join(" ")).indexOf(aiNorm(x)) < 0; }).length) + "개 확인") + '</div>' + (st.ocr ? '<details><summary>읽은 글자 전체</summary><pre>' + escapeHtml(st.ocr.join("\n")) + '</pre></details>' : '') + '<div class="briefDim" style="font-size:11.5px">글을 고치면 <b>이미지 다시</b>를 눌러야 반영돼요.</div></div>';
     h += '<label class="aiF"><span>레이아웃</span><select data-k="layout"><option value="rank">순위·단계</option><option value="hero">큰 숫자 + 항목</option><option value="list">목록</option></select></label>';
     [["kicker", "말머리"], ["title", "제목 (줄바꿈 가능)"], ["subtitle", "부제"], ["cta", "유도 문구"]].forEach(function (f) {
       var bad = aiTok(p[f[0]]).filter(function (t) { var ok = st.lines.some(function (l) { return aiTok(l.text).indexOf(t) >= 0; }) || (st.spec && st.spec.facts.some(function (x) { return aiTok(x.value + " " + x.label).indexOf(t) >= 0; })) || (st.mk && aiTok(st.mk.date).indexOf(t) >= 0) || String(st.list.length) === t; return !ok; });

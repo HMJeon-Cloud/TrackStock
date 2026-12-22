@@ -106,8 +106,8 @@ function dxRunsHtml() {
 var DX_KEYS = [
   { id: "naverDev", name: "네이버 검색 (구 개발자센터 키)", env: "NAVER_CLIENT_ID / NAVER_CLIENT_SECRET", rule: "구 개발자센터 검색 API는 종료 예정 — 앱에 적어 둔 종료일 2027-06-30 (네이버 공지에서 최종 확인)", def: "2027-06-30", how: "네이버 클라우드 콘솔 → API HUB 이용 신청 → Application 등록 → 새 Client ID/Secret을 NAVER_HUB_KEY_ID / NAVER_HUB_KEY 로 넣고 Redeploy. 구 키는 새 주소에서 쓸 수 없어요.", url: "https://guide.ncloud-docs.com/docs/apihub-migration", optional: true },
   { id: "naverHub", name: "네이버 검색 (API HUB 키)", env: "NAVER_HUB_KEY_ID / NAVER_HUB_KEY", rule: "키 자체의 만료일은 안내돼 있지 않음 — 이용 요금 · 한도는 콘솔에서 확인", how: "네이버 클라우드 콘솔 → API HUB → Application → 인증 정보. 뉴스가 갑자기 비면 여기부터 확인.", url: "https://guide.ncloud-docs.com/docs/apihub-overview" },
-  { id: "anthropic", name: "Claude API", env: "ANTHROPIC_API_KEY", rule: "키는 지우기 전까지 유효. 끊기는 원인은 대개 잔액 — 선불 크레딧의 만료일은 콘솔 Billing에 표시돼요", how: "platform.claude.com → Billing에서 잔액 · 크레딧 만료일 확인 → 아래 '내 만료일'에 적어 두기. 키 교체: API Keys → 새 키 → Vercel 환경변수 교체 → Redeploy.", url: "https://platform.claude.com" },
-  { id: "openai", name: "OpenAI API (카드 그림)", env: "OPENAI_API_KEY", rule: "키는 지우기 전까지 유효. 선불 크레딧의 만료일은 Billing 화면에 표시돼요", how: "platform.openai.com → Billing에서 잔액 · 만료일 확인 → 아래에 적어 두기.", url: "https://platform.openai.com" },
+  { id: "claude", name: "내 Claude 구독 토큰", env: "CLAUDE_CODE_OAUTH_TOKEN (GitHub 비밀값)", rule: "만든 날부터 1년. 끝나면 AI 작업이 모두 멈춰요 — 만든 날 + 1년을 아래에 적어 두세요", how: "PC에서 claude setup-token 실행 → 나온 값을 GitHub 저장소 Settings › Secrets and variables › Actions의 CLAUDE_CODE_OAUTH_TOKEN에 바꿔 넣기. 자세한 순서는 만들기 › 오늘 결과 › 내 Claude 연결.", url: "https://code.claude.com/docs/en/authentication" },
+  { id: "gh", name: "GitHub 실행 토큰", env: "GH_TOKEN", rule: "만들 때 정한 만료일까지. 끝나면 앱 버튼으로 바로 돌리기만 안 되고, 매일 자동 작업은 계속돼요", how: "github.com → Settings › Developer settings › Fine-grained tokens → 이 저장소만 · Actions Read and write → Vercel 환경변수 GH_TOKEN 교체 → Redeploy.", url: "https://github.com/settings/personal-access-tokens", optional: true },
   { id: "dart", name: "DART 공시", env: "DART_API_KEY", rule: "만료일이 따로 안내되지 않는 인증키(하루 요청 한도 있음) — 상태는 opendart 마이페이지에서 확인", how: "opendart.fss.or.kr → 인증키 신청/관리. 공시 줄에 'DART_0xx' 오류가 보이면 키 상태 확인.", url: "https://opendart.fss.or.kr" },
   { id: "ecos", name: "한국은행 ECOS", env: "ECOS_API_KEY", rule: "만료일이 따로 안내되지 않는 인증키 — 상태는 ECOS 마이페이지에서 확인", how: "ecos.bok.or.kr → Open API → 인증키 관리. 환율 날짜가 며칠째 그대로면 확인.", url: "https://ecos.bok.or.kr/api/" },
   { id: "fred", name: "미국 FRED", env: "FRED_API_KEY", rule: "만료일이 따로 안내되지 않는 키. 없으면 공개 CSV로 받지만 막히는 날이 있어 등록 권장", how: "fred.stlouisfed.org → My Account → API Keys.", url: "https://fred.stlouisfed.org/docs/api/api_key.html", optional: true },
@@ -120,7 +120,7 @@ var DX_KEYS = [
 function dxDatesLoad() { if (DX.dates) return DX.dates; var d = {}; try { d = JSON.parse(localStorage.getItem("sm.keydates") || "{}") || {}; } catch (e) {} DX.dates = d; return d; }
 function dxDatesSave() { try { localStorage.setItem("sm.keydates", JSON.stringify(DX.dates || {})); } catch (e) {} if (typeof smKvPut === "function") smKvPut("cfg:keydates", DX.dates || {}); }
 function dxKeyState() {
-  var C = (typeof DATA !== "undefined" && DATA.config) || {}, K = C.keys || {}, D = dxDatesLoad(), today = dxToday();
+  var C = (typeof DATA !== "undefined" && DATA.config) || {}, K = Object.assign({ claude: true }, C.keys || {}), D = dxDatesLoad(), today = dxToday(); if (typeof SB !== "undefined" && SB.st && SB.st.info) K.claude = !!SB.st.info.okAt && !(SB.st.info.err && SB.st.info.err.at > SB.st.info.okAt);
   return DX_KEYS.map(function (k) {
     var has = K[k.id], exp = (D[k.id] && D[k.id].exp) || (k.def && has ? k.def : ""), chk = (D[k.id] && D[k.id].chk) || "", left = exp ? dxDiff(exp, today) : null, since = chk ? dxDiff(today, chk) : null, lv = "ok", badge = "";
     if (has == null) { lv = ""; badge = "확인 불가"; }

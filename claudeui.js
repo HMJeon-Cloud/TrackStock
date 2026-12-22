@@ -16,8 +16,8 @@ function smClaude(task, input, opt) {
     return new Promise(function (resolve, reject) {
       var tick = function () {
         post({ job: id }).then(function (j) {
-          if (j && j.pending) { if (Date.now() - t0 > 420000) { try { localStorage.removeItem(jobKey); } catch (e) {} return reject(Object.assign(new Error("7분이 지나도 결과가 없어요 — 서버 작업이 중간에 끊겼을 수 있어요. 다시 시도해 주세요"), { res: j })); } if (opt.onWait) try { opt.onWait(Math.round((Date.now() - t0) / 1000)); } catch (e) {} return setTimeout(tick, 4000); }
-          try { localStorage.removeItem(jobKey); } catch (e) {}
+          if (j && j.pending) { if (typeof SB !== "undefined") { SB.jobs[id] = { t: task, at: t0, st: j.st, wk: j.wk || "" }; sbPill(); } if (Date.now() - t0 > (j.wk ? 3600000 : 420000)) { try { localStorage.removeItem(jobKey); } catch (e) {} if (typeof SB !== "undefined") { delete SB.jobs[id]; sbPill(); } return reject(Object.assign(new Error((j.wk ? "1시간" : "7분") + "이 지나도 결과가 없어요 — 작업이 중간에 끊겼을 수 있어요. 다시 시도해 주세요"), { res: j })); } if (opt.onWait) try { opt.onWait(Math.round((Date.now() - t0) / 1000)); } catch (e) {} return setTimeout(tick, 4000); }
+          try { localStorage.removeItem(jobKey); } catch (e) {} if (typeof SB !== "undefined") { delete SB.jobs[id]; sbPill(); }
           if (!j || !j.ok) return reject((function () { try { fail(j); } catch (e) { return e; } })());
           resolve(j);
         }).catch(function (e) { if (e.res) return reject(e); setTimeout(tick, 6000); });   // 네트워크 잠깐 끊김은 다시 물어본다
@@ -31,14 +31,14 @@ function smClaude(task, input, opt) {
   if (cacheKey) { try { var cj = JSON.parse(localStorage.getItem(cacheKey) || "null"); if (cj && cj.ok) return Promise.resolve(Object.assign({ cached: true }, cj)); } catch (e) {} }
   var done = function (j) { if (cacheKey && j && j.ok) try { localStorage.setItem(cacheKey, JSON.stringify(j)); } catch (e) {} return j; };
   var pending = null; try { pending = JSON.parse(localStorage.getItem(jobKey) || "null"); } catch (e) {}
-  if (opt.resume && pending && pending.id && Date.now() - pending.at < 600000) { t0 = pending.at; return poll(pending.id); }
+  if (opt.resume && pending && pending.id && Date.now() - pending.at < 3600000) { t0 = pending.at; return poll(pending.id); }
   return post({ task: task, input: input, json: !!opt.json, web: opt.web }).then(function (j) {
     if (j && j.ok && j.job && j.pending) return poll(j.job).then(done);
     if (!j || !j.ok) fail(j);
     return done(j);
   });
 }
-function smJobPending(task) { try { var p = JSON.parse(localStorage.getItem("sm.job:" + task) || "null"); return p && p.id && Date.now() - p.at < 600000 ? p : null; } catch (e) { return null; } }
+function smJobPending(task) { try { var p = JSON.parse(localStorage.getItem("sm.job:" + task) || "null"); return p && p.id && Date.now() - p.at < 3600000 ? p : null; } catch (e) { return null; } }
 function smSrcHtml(S) { return S && S.length ? '<div class="smSrc">출처: ' + S.map(function (s) { return '<a href="' + escapeHtml(s.u) + '" target="_blank" rel="noopener">' + escapeHtml(s.t || s.u) + '</a>'; }).join(" · ") + '</div>' : ""; }
 function smKstDay() { return new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); }
 
@@ -63,7 +63,7 @@ function mkAiInput() {
   return L.join("\n");
 }
 function mkAiRun(btn) {
-  var old = btn ? btn.innerHTML : ""; if (btn) { btn.disabled = true; btn.textContent = "Claude가 기사·이슈를 모아 편성 중… (30초~2분)"; }
+  var old = btn ? btn.innerHTML : ""; if (btn) { btn.disabled = true; btn.textContent = "Claude가 기사·이슈를 모아 편성 중… (1~4분)"; }
   var prep = typeof cardsNewsFetch === "function" && typeof hubR === "function" && hubR() ? cardsNewsFetch(hubR()).catch(function () { return []; }) : Promise.resolve();
   return Promise.resolve(prep).then(function () { return smClaude("plan", mkAiInput(), { json: true }); }).then(function (j) {
     MK_AI = { day: smKstDay(), at: Date.now(), data: j.data, sources: j.sources || [], searches: j.searches || [], used: j.used, max: j.max };
@@ -145,7 +145,7 @@ function brAiInput() {
 }
 function brAiRun(btn) {
   var R = briefState.result; if (!R) return;
-  var old = btn.innerHTML; btn.disabled = true; btn.textContent = "Claude가 기사·이슈를 읽고 해설 중… (30초~2분)";
+  var old = btn.innerHTML; btn.disabled = true; btn.textContent = "Claude가 기사·이슈를 읽고 해설 중… (1~4분)";
   var prep = typeof cardsNewsFetch === "function" ? cardsNewsFetch(R).catch(function () { return []; }) : Promise.resolve();
   Promise.resolve(prep).then(function () { return smClaude("brief", brAiInput(), { json: true }); }).then(function (j) {
     var D = j.data || {}, key = brAiKey(), iss = briefState.issues || [];

@@ -100,9 +100,9 @@ function oxTodoHtml() {
     acts = '<button type="button" class="oxBtn pri" data-ox="mark:data">확인했어요</button><button type="button" class="oxBtn" data-ox="jump:data">데이터 현황 보기</button><button type="button" class="oxBtn" data-ox="recheck">다시 확인</button>';
   } else if (next.k === "brief") {
     t = "오늘 브리핑"; tn = 2;
-    h = busy ? "Claude가 기사 · 이슈를 읽고 해설 · 편성 · 리포트를 만드는 중이에요(1~3분). 끝나면 이 화면이 저절로 바뀌어요." : "프롬프트를 복사해 claude.ai에 붙여넣고 답을 가져오면 해설 3줄 · 이슈 이유 · 급등락 이유 · 내일 볼 것 · 카드 편성 · 리포트 선정이 한 번에 채워져요.";
+    h = busy ? "Claude가 기사 · 이슈를 읽고 해설 · 편성 · 리포트를 만드는 중이에요(3~8분). 끝나면 이 화면이 저절로 바뀌어요." : "매일 아침 자동으로 만들어져요. 비어 있으면 지금 눌러 주세요 — 해설 3줄 · 이슈 이유 · 급등락 이유 · 내일 볼 것 · 카드 편성 · 리포트 선정이 한 번에 채워져요.";
     var job = typeof smJobPending === "function" && smJobPending("daily");
-    acts = busy ? '<button type="button" class="oxBtn" disabled>만드는 중…</button>' : '<button type="button" class="oxBtn pri" data-ox="dlx">직접 질문 (claude.ai)</button><button type="button" class="oxBtn" data-ox="daily" title="서버 API로 자동 생성 — Claude 크레딧을 써요">' + (job ? "진행 중인 작업 이어서 받기" : "자동 (API)") + '</button>';
+    acts = busy ? '<button type="button" class="oxBtn" disabled>만드는 중…</button>' : '<button type="button" class="oxBtn pri" data-ox="daily" title="내 Claude 구독으로 자동 생성해요 (3~8분)">' + (job ? "진행 중인 작업 이어서 받기" : "내 Claude로 만들기") + '</button><button type="button" class="oxBtn" data-ox="dlx">직접 질문 (claude.ai)</button>';
     if (fail) meta = '<span class="oxBadTxt">마지막 시도 실패 ' + oxHM(fail.at) + ' — ' + oxE(String(fail.msg || "").split("\n")[0].slice(0, 120)) + '</span>';
     else if (dlx) meta = "오늘 " + oxHM(dlx.at) + " 프롬프트 복사함 — 답을 받았으면 '직접 질문'에서 붙여넣어 적용하세요";
     else if (!(typeof briefState !== "undefined" && briefState.result)) meta = "시장 숫자를 준비하는 중이라 잠시 뒤에 누를 수 있어요";
@@ -353,7 +353,7 @@ function oxAct(a, btn) {
   });
   try { if (typeof SM_FLOW !== "undefined") SM_FLOW.forEach(function (f) {   // 다른 화면 위쪽 순서 바의 안내도 새 작업실 이름으로
     if (f.k === "data") f.hint = "작업실 '데이터 현황'에서 늦은 시장 · 2차 대조를 보고 '확인했어요'";
-    if (f.k === "brief") f.hint = "작업실 '지금 할 일'의 직접 질문 — 프롬프트 복사 → claude.ai → 답 붙여넣기. 급하면 자동(API)";
+    if (f.k === "brief") f.hint = "작업실 '지금 할 일'의 직접 질문 — 프롬프트 복사 → claude.ai → 답 붙여넣기. 또는 [내 Claude로 만들기]";
     if (f.k === "pub") f.hint = "작업실 '오늘 올릴 것'에서 발행 묶음 ZIP · 텔레그램 글 복사 → 직접 올리고 '올림' 체크";
   }); } catch (e) {}
   try { if (typeof SH !== "undefined" && SH.pages && SH.pages.ops) { SH.pages.ops.d = "오늘 데이터 · 시장 · 일정 · 올릴 것을 한 화면에"; SH.sig = ""; } } catch (e) {}
@@ -361,7 +361,7 @@ function oxAct(a, btn) {
   try { if (typeof SM_GUIDE !== "undefined") SM_GUIDE.ops = { t: "작업실", s: ["맨 위 '오늘 할 일'의 '지금 할 일' 버튼부터 누르면 순서대로 끝나요.", "데이터 현황에 확인할 곳이 있으면 그 시장의 숫자는 카드에 쓰기 전에 확인해요.", "오늘 올릴 것에서 편성 순서대로 만들고, 올린 카드는 '올림'에 체크해요.", "예전 4단계 카드 · 모닝 노트 전체 표 · 달력은 맨 아래 '자세히'에 있어요."] }; } catch (e) {}
 
   var css = [
-    "#oxRoot{display:grid;gap:14px;margin:0 0 18px;min-width:0}",
+    "#oxRoot{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin:0 0 18px;min-width:0}",
     "#oxRoot .oxU{color:var(--up)}#oxRoot .oxD{color:var(--down)}",
     /* 머리 */
     ".oxTop{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap;justify-content:space-between}.oxTitle{min-width:0}.oxTitle h2{margin:0;font-size:24px;font-weight:800;letter-spacing:-.03em;color:var(--txt);line-height:1.25}.oxTitle p{margin:4px 0 0;font-size:13px;color:var(--sub)}",

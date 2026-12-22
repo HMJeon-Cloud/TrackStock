@@ -7,6 +7,7 @@
 //   저장: sm:kv:cfg:follow(목록 · 자동 켬/끔 — 화면이 씀) · sm:kv:cfg:follow:<종목>(자료) · sm:kv:cfg:followlog(기록 · 진행 중 표시 — 서버가 씀)
 import { redisConf, redisCmd, setJsonGz, getJsonGzText, KEY } from "./_redis.js";
 import { runClaude, followManualPrompt } from "./_claude.js";
+import { useQueue, enqueue, aiReady, NO_AI } from "./_sub.js";
 import { cleanFin, priceStats, calcFacts, naverText, finGaps, applyFinPatch } from "./_followcalc.js";
 import { prTrim, prHtmlToText } from "./_followpr.js";
 import { vizFacts, guideFacts } from "./_followviz.js";
@@ -188,6 +189,7 @@ async function factsOf(rc, sym, note) {
   return F;
 }
 async function chain(origin, body) {
+  if (globalThis.SM_SUB) { globalThis.SM_SUB.chain("follow", body); return true; }   // v17.10 실행기 안이면 이어서 바로 다음 단계
   if (!origin || !process.env.CRON_SECRET) return false;
   /* 받은 쪽은 바로 '시작함'으로 답한다. 답이 늦어 끊은 경우(AbortError)는 요청이 이미 전달된 것으로 본다 — 실패로 기록해 두 실행이 엇갈리지 않게 */
   try { const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 15000);
@@ -200,8 +202,14 @@ const tokOf = (out) => (out && out.usage ? (out.usage.input_tokens || 0) + (out.
 /* 한 단계 실행. st = { s, why, step, q('due'|null), depth, t0, tok, web } */
 export async function followStep(st, origin) {
   const rc = redisConf(); if (!rc) return { ok: false, reason: "NO_REDIS" };
-  const key = process.env.ANTHROPIC_API_KEY; if (!key) return { ok: false, reason: "NO_KEY" };
-  const today = kstDay(), cmax = +(process.env.CLAUDE_DAILY_MAX || 60), sym = st.s; let log = await loadLog(rc);
+  if (!(await aiReady(rc))) return NO_AI; const key = process.env.ANTHROPIC_API_KEY || "sub";
+  const today = kstDay(), cmax = +(process.env.CLAUDE_DAILY_MAX || (globalThis.SM_SUB ? 150 : 60)), sym = st.s; let log = await loadLog(rc);
+  /* v17.10 앱 서버에서는 직접 돌지 않고 내 Claude(구독) 대기열로 보낸다 — 이어지는 단계는 모두 실행기 안에서 돈다 */
+  if (await useQueue(rc)) {
+    const q = await enqueue(rc, "follow", { step: st }, { cron: 1, must: 1, task: "follow" }), later = q.wk === "later";
+    log.running = { s: sym, at: Date.now(), t0: st.t0, why: st.why, step: st.step, wait: later ? 2 : 1, label: later ? "다음 자동 작업 때 시작해요" : "Claude를 깨우는 중 (1분쯤)" }; await kvPut(rc, "cfg:followlog", log);
+    return { ok: true, started: true, later: later ? 1 : 0, msg: later ? "다음 자동 작업 때 받아요 — " + (q.msg || "") : "" };
+  }
   const finish = async (ok, msg, extra) => {   // 기록을 남기고 진행 표시를 지운다. 자동 대기열이면 다음 종목으로
     log = await loadLog(rc); const rec = Object.assign({ at: Date.now(), s: sym, why: st.why, ok, msg: msg + (st.model ? " · 모델 " + String(st.model).replace(/^claude-/, "") + (st.fell ? " (" + st.fell + ")" : "") : ""), model: st.model || null, tok: st.tok || 0, web: st.web || 0, sec: Math.round((Date.now() - (st.t0 || Date.now())) / 1000) }, extra || {});
     log.tried[sym] = today; Object.keys(log.tried).forEach((k) => { if (log.tried[k] !== today) delete log.tried[k]; });
@@ -341,7 +349,7 @@ export async function followStep(st, origin) {
 /* 시작: only 가 있으면 그 종목(직접 요청), 없으면 실적 다음 날이 된 종목 하나 */
 export async function followStart(opt, origin) {
   opt = opt || {}; const rc = redisConf(); if (!rc) return { ok: false, reason: "NO_REDIS" };
-  if (!process.env.ANTHROPIC_API_KEY) return { ok: false, reason: "NO_KEY", msg: "Vercel 환경변수에 ANTHROPIC_API_KEY가 없어요" };
+  if (!(await aiReady(rc))) return NO_AI;
   const cfg = (await kvGet(rc, "cfg:follow")) || {}, today = kstDay(), log = await loadLog(rc);
   if (opt.only) { if (!okSym(opt.only)) return { ok: false, reason: "BAD_SYM" }; return followStep({ s: opt.only, why: "manual", step: "data", q: null, t0: Date.now(), t1: Date.now(), fresh: opt.fresh ? 1 : 0, ctx: String(opt.ctx || "").slice(0, 6000) }, origin); }
   return { ok: true, skipped: "자동 수집은 쓰지 않아요 — 종목별로 받아오세요" };   // v13.97 자동 수집 제거
@@ -355,10 +363,13 @@ export async function followStart(opt, origin) {
   return followStep({ s: todo[0].s, why: todo[0].why, step: "data", q: "due", depth: opt.depth || 0, t0: Date.now(), t1: Date.now() }, origin);
 }
 
+/* 한 단계가 이보다 오래 소식이 없으면 멈춘 것으로 본다 — 구독 실행기는 함수 시간 한도(5분)가 없어 길게 잡는다 */
+const STALE = (sub) => (sub ? 25 * 60e3 : 330000);
 export async function followHandler(req, res, viaCron) {
   res.setHeader("Cache-Control", "no-store");
   if (req.method !== "POST") return res.status(405).json({ ok: false, reason: "POST만" });
   const rc = redisConf(); if (!rc) return res.status(200).json({ ok: false, reason: "NO_REDIS" });
+  const sub = await useQueue(rc);
   let b = req.body; if (typeof b === "string") { try { b = JSON.parse(b); } catch (e) { b = null; } } b = b || {};
   /* v14.20 실적 발표문 원문 — 저장(깃허브 수집 · 붙여넣기) · 조회 · 삭제. 원문은 cfg:followpr:<종목>, 목록은 cfg:followprx 한 키 */
   const prSave = async (sym, o) => { let text = String(o.text || ""); if (/<(p|div|table|td)\b/i.test(text)) text = prHtmlToText(text); text = prTrim(text); if (text.length < 300) return { ok: false, msg: "원문이 너무 짧아요(" + text.length + "자) — 발표문 본문 전체를 붙여 주세요" };
@@ -375,9 +386,10 @@ export async function followHandler(req, res, viaCron) {
     for (const s of (cfg.list || []).filter(okSym)) { const d = await kvGet(rc, "cfg:follow:" + s), why = followDue(d, today), nx = followNext(d); if (why) due.push({ s, why, tried: (log.tried || {})[s] === today }); else if (nx && nx.day >= today) plan.push({ s, day: nx.day, est: nx.est }); }
     plan.sort((a, b2) => (a.day < b2.day ? -1 : 1));
     /* 단계가 함수 시간 한도(300초)에 걸려 죽으면 기록 없이 멈춘다 — 여기서 알아채고 실패로 남긴다 */
-    if (log.running && Date.now() - log.running.at >= 330000) { log.runs = log.runs || []; log.runs.unshift({ at: Date.now(), s: log.running.s, why: log.running.why, ok: false, msg: (log.running.label || "") + " 단계가 시간 한도(5분)를 넘겨 멈췄어요 — 다시 누르면 조사 노트부터 이어서 해요", tok: 0, web: 0 }); log.runs = log.runs.slice(0, 30); log.running = null; await kvPut(rc, "cfg:followlog", log); }
+    const lim = log.running && log.running.wait === 2 ? 30 * 3600e3 : STALE(sub);
+    if (log.running && Date.now() - log.running.at >= lim) { log.runs = log.runs || []; log.runs.unshift({ at: Date.now(), s: log.running.s, why: log.running.why, ok: false, msg: (log.running.label || "") + " 단계가 끝나지 않고 멈췄어요(" + Math.round(lim / 60000) + "분 넘김) — 다시 누르면 조사 노트부터 이어서 해요", tok: 0, web: 0 }); log.runs = log.runs.slice(0, 30); log.running = null; await kvPut(rc, "cfg:followlog", log); }
     const running = log.running || null;
-    return res.status(200).json({ ok: true, auto: cfg.auto !== false, used, max: +(process.env.FOLLOW_DAILY_MAX || 3), due, plan: plan.slice(0, 5), running, runs: (log.runs || []).slice(0, 12), pr: (await kvGet(rc, "cfg:followprx")) || {}, month: log.month && log.month.ym === kstDay().slice(0, 7) ? log.month : null, cost: +(process.env.FOLLOW_COST_USD || 2.2), budget: +(process.env.FOLLOW_BUDGET_USD || 100), last: log.last || null, key: !!process.env.ANTHROPIC_API_KEY, chain: !!process.env.CRON_SECRET, model: process.env.FOLLOW_MODEL || "claude-opus-5-5" });
+    return res.status(200).json({ ok: true, auto: cfg.auto !== false, used, max: +(process.env.FOLLOW_DAILY_MAX || 3), due, plan: plan.slice(0, 5), running, runs: (log.runs || []).slice(0, 12), pr: (await kvGet(rc, "cfg:followprx")) || {}, month: log.month && log.month.ym === kstDay().slice(0, 7) ? log.month : null, cost: +(process.env.FOLLOW_COST_USD || 2.2), budget: +(process.env.FOLLOW_BUDGET_USD || 100), last: log.last || null, key: await aiReady(rc), sub: sub ? 1 : 0, chain: !!process.env.CRON_SECRET, model: sub ? "opus" : process.env.FOLLOW_MODEL || "claude-opus-5-5" });
   }
   const origin = (req.headers["x-forwarded-proto"] || "https") + "://" + req.headers.host;
   /* v13.97 직접 물어보기 ① 프롬프트 만들기: 앱이 계산한 숫자(가격 통계 · 네이버 재무표 · 지난 분기 계산표) + 화면이 보낸 앱 분석 자료를 넣어 돌려준다. Claude를 부르지 않는다 */
@@ -401,13 +413,13 @@ export async function followHandler(req, res, viaCron) {
     return res.status(200).json({ ok: true, data, calc: F.ok ? F.q.length : 0, warn: F.warn || [] });
   }
   let waitUntil = null; try { const m = await import("@vercel/functions"); waitUntil = m && m.waitUntil; } catch (e) { waitUntil = null; }
-  const go = async (p) => { if (typeof waitUntil === "function") { waitUntil(p().catch(() => null)); return res.status(200).json({ ok: true, started: true }); } return res.status(200).json(await p()); };
+  const go = async (p) => { if (typeof waitUntil === "function" && !sub) { waitUntil(p().catch(() => null)); return res.status(200).json({ ok: true, started: true }); } return res.status(200).json(await p()); };
   /* 다음 단계로 넘어온 호출 — 서버끼리만(CRON_SECRET) */
   if (viaCron && b.step && okSym(b.step.s) && STEPS[b.step.step]) { const st = Object.assign({}, b.step, { t1: Date.now() }); return go(() => followStep(st, origin)); }
   /* v14.12 빈칸만 다시 찾기 — 저장된 리포트의 "미확인" 칸만 채운다(전체를 다시 받지 않는다) */
   if (b.fill) { const fs = String(b.fill).toUpperCase(); if (!okSym(fs)) return res.status(200).json({ ok: false, reason: "BAD_SYM" });
-    if (!process.env.ANTHROPIC_API_KEY) return res.status(200).json({ ok: false, reason: "NO_KEY", msg: "Vercel 환경변수에 ANTHROPIC_API_KEY가 없어요" });
-    const lg = (await kvGet(rc, "cfg:followlog")) || {}; if (lg.running && Date.now() - lg.running.at < 330000) return res.status(200).json({ ok: true, busy: true, running: lg.running });
+    if (!(await aiReady(rc))) return res.status(200).json(NO_AI);
+    const lg = (await kvGet(rc, "cfg:followlog")) || {}; if (lg.running && lg.running.wait !== 2 && Date.now() - lg.running.at < STALE(sub)) return res.status(200).json({ ok: true, busy: true, running: lg.running });
     return go(() => followStep({ s: fs, why: "manual", step: "fill", q: null, t0: Date.now(), t1: Date.now(), msg: "빈칸만 다시 찾기" }, origin)); }
   /* v14.32 계산만 다시 — 저장해 둔 재무표 · 가격으로 앱 계산(점검 · 주가 분해 · 그림)만 새 기준으로 다시 한다. AI 호출 없음(무료) */
   if (b.recalc) { const cs = String(b.recalc).toUpperCase(); if (!okSym(cs)) return res.status(200).json({ ok: false, reason: "BAD_SYM" });
@@ -416,18 +428,18 @@ export async function followHandler(req, res, viaCron) {
     const F = await factsOf(rc, cs, nt); mergeFacts(cur, F, nt); await kvPut(rc, "cfg:follow:" + cs, cur); return res.status(200).json({ ok: true, done: true, calcV: CALC_V, viz: !!cur.viz }); }
   /* v14.30 그림 · 심화 자료만 다시 만들기 — 저장해 둔 조사 노트와 재무표로 그림 계산을 다시 하고(무료), 심화 자료 단계만 돌린다 */
   if (b.more) { const ms = String(b.more).toUpperCase(); if (!okSym(ms)) return res.status(200).json({ ok: false, reason: "BAD_SYM" });
-    if (!process.env.ANTHROPIC_API_KEY) return res.status(200).json({ ok: false, reason: "NO_KEY", msg: "Vercel 환경변수에 ANTHROPIC_API_KEY가 없어요" });
-    const lg = (await kvGet(rc, "cfg:followlog")) || {}; if (lg.running && Date.now() - lg.running.at < 330000) return res.status(200).json({ ok: true, busy: true, running: lg.running });
+    if (!(await aiReady(rc))) return res.status(200).json(NO_AI);
+    const lg = (await kvGet(rc, "cfg:followlog")) || {}; if (lg.running && lg.running.wait !== 2 && Date.now() - lg.running.at < STALE(sub)) return res.status(200).json({ ok: true, busy: true, running: lg.running });
     const nt = await kvGet(rc, "cfg:follownote:" + ms), cur = await kvGet(rc, "cfg:follow:" + ms);
     if (!cur || !nt || !nt.text) return res.status(200).json({ ok: false, msg: "저장해 둔 조사 노트가 없어요 — '최신 자료로 갱신'으로 다시 받아 주세요" });
     const F = await factsOf(rc, ms, nt); mergeFacts(cur, F, nt); await kvPut(rc, "cfg:follow:" + ms, cur);
     return go(() => followStep({ s: ms, why: "manual", step: "extra", q: null, t0: Date.now(), t1: Date.now(), msg: "그림 · 심화 자료 다시 만들기" + (cur.viz ? " · 그림 계산 완료" : " · 재무표가 없어 그림은 못 그림") }, origin)); }
   const only = b.run && b.run !== "due" ? String(b.run).toUpperCase() : null;
   if (!b.run || b.run === "due") return res.status(200).json({ ok: true, skipped: "자동 수집은 쓰지 않아요" });
-  if (!process.env.ANTHROPIC_API_KEY) return res.status(200).json({ ok: false, reason: "NO_KEY", msg: "Vercel 환경변수에 ANTHROPIC_API_KEY가 없어요" });
+  if (!(await aiReady(rc))) return res.status(200).json(NO_AI);
   if (!process.env.CRON_SECRET) return res.status(200).json({ ok: false, reason: "NO_CHAIN", msg: "Vercel 환경변수에 CRON_SECRET이 없어 단계를 이어 갈 수 없어요" });
   const log0 = (await kvGet(rc, "cfg:followlog")) || {};
-  if (log0.running && Date.now() - log0.running.at < 330000) return res.status(200).json({ ok: true, busy: true, running: log0.running });
+  if (log0.running && log0.running.wait !== 2 && Date.now() - log0.running.at < STALE(sub)) return res.status(200).json({ ok: true, busy: true, running: log0.running });
   const depth = viaCron ? Math.max(0, Math.min(9, +b.depth || 0)) : 0;
   return go(() => followStart({ only, depth, fresh: b.fresh, ctx: b.ctx }, origin));
 }

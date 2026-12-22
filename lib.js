@@ -140,7 +140,7 @@ function libTabRender(pane) {
     var h = '<div class="briefDim" style="margin-bottom:8px">AI로 만든 배경·스타일·구성·아이콘을 서버에 보관해 PC·휴대폰 어디서나 다시 써요. 지금 ' + items.length + '개 · ' + (bytes / 1e6).toFixed(1) + 'MB (즐겨찾기 아닌 것 300개 · 120MB를 넘으면 오래되고 덜 쓴 것부터 자동 정리)</div>';
     h += '<div class="pills seg" style="margin-bottom:10px">' + kinds.map(function (k) { return '<button data-lk="' + k + '"' + (k === LIBUI.kind ? ' class="active"' : '') + '>' + (k === "all" ? "전체" : LIB_KIND[k]) + ' <small>' + (k === "all" ? items.length : items.filter(function (x) { return x.kind === k; }).length) + '</small></button>'; }).join("") + '</div>';
     if (LIBUI.kind === "all" || LIBUI.kind === "icon") {
-      h += '<div class="libIconMake"><b>🔣 양식 아이콘 만들기</b> <small class="briefDim">양식 카드 제목 옆에 붙는 고정 아이콘 · AI 이미지 1장(약 40원)</small><div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px"><select class="libIcCat">' + Object.keys(TPL_CAT).map(function (k) { return '<option value="' + k + '">' + TPL_CAT[k].icon + " " + TPL_CAT[k].name + '</option>'; }).join("") + '</select><input class="libIcSub" placeholder="그릴 것 (예: 금색 트로피, 상승 화살표 달력)"><button class="primary" data-icmake>🎨 만들기</button><span class="briefDim libIcMsg"></span></div></div>';
+      h += '<div class="libIconMake"><b>🔣 양식 아이콘 만들기</b> <small class="briefDim">양식 카드 제목 옆에 붙는 고정 아이콘 · 내 Claude가 그려요(2~4분)</small><div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px"><select class="libIcCat">' + Object.keys(TPL_CAT).map(function (k) { return '<option value="' + k + '">' + TPL_CAT[k].icon + " " + TPL_CAT[k].name + '</option>'; }).join("") + '</select><input class="libIcSub" placeholder="그릴 것 (예: 금색 트로피, 상승 화살표 달력)"><button class="primary" data-icmake>🎨 만들기</button><span class="briefDim libIcMsg"></span></div></div>';
     }
     var list = items.filter(function (x) { return LIBUI.kind === "all" || x.kind === LIBUI.kind; });
     h += list.length ? '<div class="libGrid">' + list.map(function (x) {
@@ -159,9 +159,9 @@ function libTabRender(pane) {
     var mk = pane.querySelector("[data-icmake]");
     if (mk) mk.onclick = function () {
       var cat = pane.querySelector(".libIcCat").value, sub = pane.querySelector(".libIcSub").value.trim() || TPL_CAT[cat].name, msg = pane.querySelector(".libIcMsg"), btn = this;
-      btn.disabled = true; msg.textContent = "AI가 아이콘을 그리는 중… (20~60초)";
+      btn.disabled = true; msg.textContent = "Claude가 아이콘을 그리는 중… (2~4분)";
       aiCall({ mode: "image", scope: "icon", subject: sub, plan: { title: sub } }).then(function (j) {
-        if (!(j && j.ok && j.image)) throw new Error((j && (j.reason || "")) || "실패");
+        if (!(j && j.ok && j.image)) throw new Error((j && (j.msg || j.reason)) || "실패");
         return Promise.all([libShrink(j.image, 256, 0.9, true), libShrink(j.image, 120, 0.8)]).then(function (r) {
           var hasDef = (LIBS.items || []).some(function (x) { return x.kind === "icon" && x.def && x.tags.tpl === cat; });
           return libSave({ kind: "icon", name: TPL_CAT[cat].name + " · " + sub, tags: { tpl: cat, k: "tpl", words: libWords(sub) }, img: r[0], thumb: r[1] }).then(function (s) { if (s && s.ok && !hasDef) return libUpd(s.item.id, { def: true }); });
