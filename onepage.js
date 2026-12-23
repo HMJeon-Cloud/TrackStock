@@ -3,7 +3,7 @@
    그날 데이터 + 기사 + 일정 + 스크린(매수 후보·주의 종목) + 상식 한 줄을 한 장(1080×1350)에 번호 칸으로 정리.
    시장(국내·미국·코인)별로 한 장. 모든 숫자는 종가 기준 자동 집계. 스크린은 '조건에 걸린 종목'이지 추천이 아님.
    ============================================================ */
-var OP_C = { bg: "#fbf8f1", paper: "#ffffff", ink: "#14161c", ink2: "#3b4256", sub: "#7a7468", line: "#e4dfd3", navy: "#14161c", head: "#14161c", gold: "#c9a24f", gold2: "#e6c57a", goldBg: "#fff4d6", up: "#d9342b", down: "#2f6fd6", upBg: "#fdeeec", downBg: "#eaf1fc", green: "#2e8b57", greenBg: "#e8f5ec", warn: "#b45309", warnBg: "#fff1e0" };
+var OP_C = { bg: "#ffffff", paper: "#f3f4f6", ink: "#0f1216", ink2: "#2b3038", sub: "#59606c", line: "#e4e5e8", navy: "#0f1216", head: "#0f1216", gold: "#efb93c", gold2: "#efb93c", goldBg: "#fdf1d3", up: "#e0322b", down: "#1f5fe0", upBg: "#fdebea", downBg: "#e8effd", green: "#1a7f4b", greenBg: "#e8f4ee", warn: "#80590a", warnBg: "#fdf1d3" };
 /* 매일 돌아가는 '오늘의 한 줄' — 세금·계좌·실무 상식 (바뀔 수 있는 숫자는 기준을 적음) */
 var OP_TIPS = {
   common: [
@@ -116,7 +116,6 @@ function onePageCard(R, iss, news) {
   var mkName = mk ? mk.name : "전체", mkc = OP_C.head, t = R.temp, rec = briefState.recent && briefState.recent.symbols, flag = R.market === "us" || R.market === "kr" ? R.market : null;   // v12.25 칸 머리는 모두 먹색(시장 구분은 국기로)
   function st(sym) { var d = rec && rec[sym]; return d ? briefStats(sym, d, "day") : null; }
   // ── 머리
-  g.fillStyle = OP_C.head; g.fillRect(0, 0, CARD.W, 10); g.fillStyle = OP_C.gold; g.fillRect(0, 10, CARD.W, 3);
   var tagTxt = R.market === "coin" ? "코인" : mkName + " 주식", fw = flag && typeof cFlag === "function" ? Math.round(22 * (flag === "us" ? 1.9 : 1.5)) + 10 : 0, tagW = cW(g, tagTxt, 20, 800) + 30 + fw;
   cRound(g, P, 26, tagW, 40, 8, OP_C.head); if (fw) cFlag(g, P + 12, 35, 22, flag); cText(g, tagTxt, P + 15 + fw, 53, 20, 800, OP_C.gold2);
   cText(g, "매일 한 장 · 우상향연구소", P + tagW + 14, 53, 18, 700, OP_C.sub);

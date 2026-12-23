@@ -50,21 +50,19 @@ function krxSectors(K, n) {
 }
 function krFrame() { var F = typeof smMkFrame === "function" ? smMkFrame("kr") : null; return F && F.R ? F.R : null; }
 /* ---------- 그리기 도우미 (1080×1350 · 흰 종이 · 위 검정 띠) ---------- */
-var KX = { W: 1080, H: 1350, P: 56, ink: "#14161c", gold: "#c9a24f", paper: "#fbf8f1", up: "#c03b3b", dn: "#2456b7", sub: "#6b7280", line: "#e4dfd3", box: "#ffffff", soft: "#f3efe6" };
+var KX = { W: 1080, H: 1350, P: 56, ink: "#0f1216", gold: "#80590a", paper: "#ffffff", up: "#e0322b", dn: "#1f5fe0", sub: "#59606c", line: "#e4e5e8", box: "#f3f4f6", soft: "#f3f4f6" };
 function kxNew(title, sub, page, total, tag) {
   var cv = document.createElement("canvas"); cv.width = KX.W; cv.height = KX.H; var g = cv.getContext("2d"); g.textBaseline = "alphabetic";
-  g.fillStyle = KX.paper; g.fillRect(0, 0, KX.W, KX.H); g.fillStyle = KX.ink; g.fillRect(0, 0, KX.W, 112);
-  if (typeof cBrandMark === "function") cBrandMark(g, KX.P, 34, 30); cText(g, "우상향연구소", KX.P + 42, 58, 22, 900, "#f3efe6"); cText(g, "UPHILL.LAB", KX.P + 190, 58, 15, 700, KX.gold);
-  cText(g, cDate(KX.dayT || Date.now()) + " · " + (tag || "국내 마감"), KX.W - KX.P, 58, 18, 700, "#b9b3a8", "right");
-  cText(g, cFit(g, title, KX.W - KX.P * 2 - 220, 34, 900), KX.P, 94, 34, 900, "#f3efe6");
-  if (sub) cText(g, cFit(g, sub, 210, 16, 600), KX.W - KX.P, 94, 16, 600, KX.gold, "right");
-  if (total > 1) { var bw = (KX.W - KX.P * 2 - (total - 1) * 6) / total; for (var i = 0; i < total; i++) { g.fillStyle = i < page ? KX.gold : "#3a3f4c"; g.fillRect(KX.P + i * (bw + 6), 104, bw, 4); } }
-  return { cv: cv, g: g, y: 112 + 30 };
+  ulPaper(g, KX.W, KX.H); ulMark(g, KX.P, 26, 28); cText(g, "우상향연구소", KX.P + 40, 48, 21, 800, KX.ink);
+  var xr = KX.W - KX.P; if (total + (UL.totAdd || 0) > 1) xr = ulSteps(g, xr, 52, page + (UL.pgOff || 0), total + (UL.totAdd || 0)) - 18; cText(g, cDate(KX.dayT || Date.now()) + " · " + (tag || "국내 마감"), xr, 48, 21, 600, KX.sub, "right");
+  var sw = sub ? Math.min(330, cW(g, sub, 21, 500)) : 0; ulTxt(g, title, KX.P, 112, KX.W - KX.P * 2 - (sw ? sw + 24 : 0), 48, 900, KX.ink); if (sub) ulTxt(g, sub, KX.W - KX.P, 110, 330, 21, 500, KX.sub, "right");
+  g.fillStyle = KX.ink; g.fillRect(KX.P, 128, KX.W - KX.P * 2, 3); UL.heads.push(title);
+  return { cv: cv, g: g, y: 148 };
 }
 function kxFoot(c, src) {
-  var g = c.g, y0 = KX.H - 60; g.fillStyle = KX.ink; g.fillRect(KX.P, y0, KX.W - KX.P * 2, 2);
-  cText(g, cFit(g, src || "네이버 증권 집계 · 종가 기준 · 투자 권유 아님", KX.W - KX.P * 2 - 200, 15, 600), KX.P, y0 + 30, 15, 600, KX.sub);
-  cText(g, "@uphill.lab", KX.W - KX.P, y0 + 31, 18, 900, KX.ink, "right");
+  var g = c.g, y0 = KX.H - 52; g.fillStyle = KX.line; g.fillRect(KX.P, y0, KX.W - KX.P * 2, 2);
+  ulTxt(g, src || "네이버 증권 집계 · 종가 기준 · 투자 권유 아님", KX.P, y0 + 32, KX.W - KX.P * 2 - 190, 18, 500, UL.C.mute);
+  cText(g, "@uphill.lab", KX.W - KX.P, y0 + 33, 21, 800, KX.ink, "right");
 }
 function kxEmpty(c, msg) { cText(c.g, msg, KX.W / 2, c.y + 120, 24, 700, KX.sub, "center"); }
 var KX_CAT = { 반도체: "#2456b7", 정책: "#1d7f55", 금리: "#7a4ea8", 환율: "#b9600f", 실적: "#c03b3b", 수급: "#1f3a68", 부동산: "#8a6d2b", 코인: "#d97706", 해외: "#0e7490", 산업: "#4b5563" };
@@ -159,7 +157,7 @@ function krxSpark(g, sym, x, y, w, h) {
   var c = d.c.slice(-22), mn = Math.min.apply(null, c), mx = Math.max.apply(null, c), up = c[c.length - 1] >= c[0];
   g.beginPath(); c.forEach(function (v, i) { var px = x + i / (c.length - 1) * w, py = y + h - (mx === mn ? h / 2 : (v - mn) / (mx - mn) * h); i ? g.lineTo(px, py) : g.moveTo(px, py); });
   g.strokeStyle = up ? KX.up : KX.dn; g.lineWidth = 4; g.lineJoin = "round"; g.stroke();
-  g.lineTo(x + w, y + h); g.lineTo(x, y + h); g.closePath(); g.fillStyle = up ? "rgba(192,59,59,0.10)" : "rgba(36,86,183,0.10)"; g.fill();
+  g.lineTo(x + w, y + h); g.lineTo(x, y + h); g.closePath(); g.fillStyle = up ? "rgba(224,50,43,0.10)" : "rgba(31,95,224,0.10)"; g.fill();
   return true;
 }
 /* ---------- 한글 표기 — 사전(TICKER_DICT)에 있으면 그 이름, 없으면 널리 쓰는 표기만 손으로, 그 밖엔 영문 그대로(어색한 번역 금지) ---------- */
@@ -238,7 +236,7 @@ function kxThemeGrid(c, rows, y, hTotal, per) {
     var x = KX.P + (i % cols) * (bw + gap), yy = y + Math.floor(i / cols) * (bh + gap), col = t.avg == null ? KX.sub : t.avg >= 0 ? KX.up : KX.dn;
     cRound(g, x, yy, bw, bh, 18, KX.box, KX.line);
     // 머리: 테마 이름 + 평균(색 띠) — 평균이 클수록 띠가 진해진다
-    var hdr = t.avg == null ? "#8a8f9c" : t.avg >= 0 ? (Math.abs(t.avg) >= 0.02 ? "#b4302f" : "#d9775f") : (Math.abs(t.avg) >= 0.02 ? "#1f4bb0" : "#5a7fd0");
+    var hdr = t.avg == null ? "#8d939d" : t.avg >= 0 ? (Math.abs(t.avg) >= 0.02 ? "#c7241e" : "#e0322b") : (Math.abs(t.avg) >= 0.02 ? "#174bb8" : "#1f5fe0");
     cRound(g, x, yy, bw, 54, 18, hdr); g.fillStyle = hdr; g.fillRect(x, yy + 30, bw, 24);
     cText(g, cFit(g, t.name, bw - 120, 20, 900), x + 16, yy + 36, 20, 900, "#fff"); cText(g, t.avg == null ? "-" : usPct(t.avg), x + bw - 16, yy + 36, 20, 900, "#fff", "right");
     cText(g, t.n ? t.up + "/" + t.n + " 상승" : "자료 없음", x + 16, yy + 74, 13, 700, KX.sub);
@@ -248,7 +246,7 @@ function kxThemeGrid(c, rows, y, hTotal, per) {
     L.forEach(function (it, k) {
       var ry = y2 + k * rh, up = it.ret >= 0, w = Math.max(6, Math.round(barW * Math.min(1, Math.abs(it.ret) / mx)));
       cText(g, cFit(g, it.name, bw - 120, 17, 800), x + 16, ry + 20, 17, 800, KX.ink); cText(g, usPct(it.ret), x + bw - 16, ry + 20, 16, 900, up ? KX.up : KX.dn, "right");
-      cRound(g, x + 16, ry + 28, barW, 8, 4, "#eef0f4"); cRound(g, x + 16, ry + 28, w, 8, 4, up ? "rgba(192,59,59,.75)" : "rgba(36,86,183,.75)");
+      cRound(g, x + 16, ry + 28, barW, 8, 4, "#eef0f4"); cRound(g, x + 16, ry + 28, w, 8, 4, up ? "rgba(224,50,43,.80)" : "rgba(31,95,224,.80)");
     });
   });
   return y + bh * 2 + gap;
@@ -269,27 +267,31 @@ function closeDeck(mk) {
   var isUS = mk === "us", isCoin = mk === "coin", R = mkFrame(mk), K = mk === "kr" ? krxData() : null;
   if (!R && !K) throw new Error(({ kr: "국내", us: "미국", coin: "코인" })[mk] + " 시장 데이터를 아직 준비하는 중이에요");
   var c = kxNew(isCoin ? "오늘의 간단 시황 — 코인" : isUS ? "오늘의 간단 시황 — 미국" : "오늘의 간단 시황", isCoin ? "비트코인 · 이더리움 · 리플" : isUS ? "S&P500 · 나스닥 · 다우" : "코스피 · 코스닥", 1, 1, isCoin ? "코인 9시 마감" : isUS ? "미국 마감" : "국내 마감"), g = c.g, y = c.y, st = function (s) { return typeof nbStat === "function" ? nbStat(s) : null; }, gap = 16;
-  cText(g, "시장 마감", KX.P, y + 6, 20, 900, KX.ink); g.fillStyle = KX.gold; g.fillRect(KX.P, y + 16, 90, 4); y += 34;
-  var boxes = isCoin ? [["비트코인", "BTC-USD"], ["이더리움", "ETH-USD"], ["리플", "XRP-USD"]] : isUS ? [["S&P500", "^GSPC"], ["나스닥", "^IXIC"], ["다우", "^DJI"]] : [["코스피", "^KS11", K && K.index && K.index.kospi], ["코스닥", "^KQ11", K && K.index && K.index.kosdaq]], bw = (KX.W - KX.P * 2 - gap * (boxes.length - 1)) / boxes.length, bh = 250;
+  /* v17.00 글씨를 키우고 칸을 줄였다: 지수(흐름 + 수급) → 관심 테마 6 × 3종목 → 급등·급락 3 */
+  var boxes = isCoin ? [["비트코인", "BTC-USD"], ["이더리움", "ETH-USD"], ["리플", "XRP-USD"]] : isUS ? [["S&P500", "^GSPC"], ["나스닥", "^IXIC"], ["다우", "^DJI"]] : [["코스피", "^KS11", K && K.index && K.index.kospi], ["코스닥", "^KQ11", K && K.index && K.index.kosdaq]], nB = boxes.length, bw = (KX.W - KX.P * 2 - gap * (nB - 1)) / nB, bh = 282;
   boxes.forEach(function (b, i) {
-    var x = KX.P + i * (bw + gap), S = st(b[1]), ix = b[2] || {}, close = ix.close != null ? ix.close : S ? S.last : null, ret = ix.ret != null ? ix.ret / 100 : S ? S.ret1 : null;
-    cRound(g, x, y, bw, bh, 18, KX.box, KX.line); cText(g, b[0], x + 18, y + 36, 20, 900, KX.ink);
-    if (close != null) cText(g, (isCoin ? "$" : "") + close.toLocaleString(undefined, { maximumFractionDigits: 2 }), x + 18, y + 78, boxes.length > 2 ? 30 : 34, 900, KX.ink);
-    if (ret != null) cText(g, (ret >= 0 ? "▲ " : "▼ ") + usPct(ret), x + bw - 18, y + 78, boxes.length > 2 ? 19 : 22, 900, ret >= 0 ? KX.up : KX.dn, "right");
-    if (!krxSpark(g, b[1], x + 18, y + 96, bw - 36, 70)) cText(g, "흐름 자료 없음", x + bw / 2, y + 135, 14, 600, KX.sub, "center");
-    var l1 = S ? ["1개월 " + usPct(S.m1), "1년 " + usPct(S.y1), "고점 대비 " + usPct(S.vsHi)] : [], l2 = [];
-    if (ix.indiv != null || ix.foreign != null) l2 = ["개인 " + krxEok(ix.indiv), "외국인 " + krxEok(ix.foreign), "기관 " + krxEok(ix.inst)];
-    else if (ix.up != null) l2 = ["상승 " + ix.up, "보합 " + (ix.flat == null ? "-" : ix.flat), "하락 " + ix.down];
-    else if (R && R.temp && R.temp.total && i === 0) l2 = ["오른 종목 " + Math.round(R.temp.upPct * 100) + "%", "20일선 위 " + (R.temp.abovePct != null && isFinite(R.temp.abovePct) ? Math.round(R.temp.abovePct * 100) + "%" : "-"), "신고가 " + (R.temp.newHigh || []).length];
-    else if (S) l2 = ["20일선 " + (S.above20 ? "위" : "아래"), "200일선 " + (S.above200 == null ? "-" : S.above200 ? "위" : "아래"), ""];
-    cText(g, cFit(g, l1.join(" · "), bw - 36, 14, 600), x + 18, y + 196, 14, 600, KX.sub); cText(g, cFit(g, l2.filter(Boolean).join(" · "), bw - 36, 14, 700), x + 18, y + 224, 14, 700, KX.ink);
+    var x = KX.P + i * (bw + gap), S = st(b[1]), ix = b[2] || {}, close = ix.close != null ? ix.close : S ? S.last : null, ret = ix.ret != null ? ix.ret / 100 : S ? S.ret1 : null, col = ret == null ? KX.sub : ret >= 0 ? KX.up : KX.dn;
+    cRound(g, x, y, bw, bh, 14, KX.box); cText(g, b[0], x + 22, y + 42, 27, 700, KX.ink); if (ret != null) ulText(g, usPct(ret), x + bw - 22, y + 44, nB > 2 ? 32 : 40, 800, col, "right");
+    if (close != null) ulTxt(g, (isCoin ? "$" : "") + close.toLocaleString(undefined, { maximumFractionDigits: 2 }), x + 22, y + 98, bw - 44, nB > 2 ? 44 : 54, 800, KX.ink);
+    if (!krxSpark(g, b[1], x + 22, y + 116, bw - 44, 76)) cText(g, "흐름 자료 없음", x + 22, y + 160, 22, 500, KX.sub);
+    var l1 = S ? (nB > 2 ? "1년 " + cPct(S.y1, 0) + " · 고점 " + cPct(S.vsHi, 0) : "1개월 " + cPct(S.m1, 1) + " · 1년 " + cPct(S.y1, 0) + " · 고점 대비 " + cPct(S.vsHi, 0)) : "", l2 = "";
+    if (ix.foreign != null) l2 = "외국인 " + krxEok(ix.foreign) + " · 기관 " + krxEok(ix.inst); else if (ix.up != null) l2 = "상승 " + ix.up + " · 하락 " + ix.down; else if (S) l2 = "20일선 " + (S.above20 ? "위" : "아래") + " · 200일선 " + (S.above200 == null ? "-" : S.above200 ? "위" : "아래");
+    ulTxt(g, l1, x + 22, y + 226, bw - 44, 23, 500, KX.sub); ulTxt(g, l2, x + 22, y + 260, bw - 44, 23, 600, KX.ink);
   });
-  y += bh + 22;
-  var tag = [], vix = st("^VIX"), krw = st("KRW=X"), dxy = st("DX-Y.NYB"); if (vix) tag.push("VIX " + vix.last.toFixed(1)); if (krw) tag.push("원/달러 " + Math.round(krw.last).toLocaleString()); if (isUS && dxy) tag.push("달러인덱스 " + dxy.last.toFixed(1)); if (R && R.temp && R.temp.total) tag.push("오른 종목 " + Math.round(R.temp.upPct * 100) + "% (" + R.temp.up + "/" + R.temp.total + ")");
-  cText(g, "관심 테마", KX.P, y + 6, 20, 900, KX.ink); g.fillStyle = KX.gold; g.fillRect(KX.P, y + 16, 90, 4); if (tag.length) cText(g, cFit(g, tag.join(" · "), KX.W - KX.P * 2 - 130, 14, 600), KX.W - KX.P, y + 6, 14, 600, KX.sub, "right"); y += 30;
-  var rows = themeRows(mk, 4), hasMv = R && ((R.movers && (R.movers.up.length || R.movers.down.length)) || (R.hotVol || []).length), stripH = hasMv ? 92 + 14 : 0, gridH = KX.H - 60 - y - 12 - stripH;
-  y = kxThemeGrid(c, rows, y, gridH, 4) + 12;
-  kxMoverStrip(c, R, y, isUS ? function (r) { return usKo(typeof briefName === "function" ? briefName(r) : r.sym, r.sym); } : null);
+  y += bh + 40;
+  var tag = [], vix = st("^VIX"), krw = st("KRW=X"); if (R && R.temp && R.temp.total) tag.push("오른 종목 " + Math.round(R.temp.upPct * 100) + "%"); if (krw) tag.push("원/달러 " + Math.round(krw.last).toLocaleString()); if (vix) tag.push("공포지수 " + vix.last.toFixed(1));
+  cText(g, "관심 테마", KX.P, y, 28, 800, KX.ink); if (tag.length) ulTxt(g, tag.join(" · "), KX.W - KX.P, y, KX.W - KX.P * 2 - 170, 24, 600, KX.sub, "right"); y += 18;
+  var mv = R && R.movers || { up: [], down: [] }, hasMv = mv.up.length || mv.down.length, stripH = hasMv ? 172 : 0, rows = themeRows(mk, 3).slice(0, 6), rn = Math.ceil(rows.length / 2) || 1, gh = Math.min(300, Math.floor((KX.H - 62 - stripH - y) / rn) - 12), cg = 44, tw = (KX.W - KX.P * 2 - cg) / 2;
+  rows.forEach(function (t, i) {
+    var x = KX.P + (i % 2) * (tw + cg), yy = y + Math.floor(i / 2) * (gh + 12), L = (t.items || t.all || []).slice(0, 3), rh = Math.min(50, (gh - 60) / 3); g.fillStyle = KX.ink; g.fillRect(x, yy, tw, 3);
+    ulTxt(g, t.name, x, yy + 42, tw * 0.62, 28, 800, KX.ink); if (t.avg != null) ulText(g, usPct(t.avg), x + tw, yy + 42, 28, 800, t.avg >= 0 ? KX.up : KX.dn, "right");
+    if (!L.length) cText(g, "시세 없음", x, yy + 60 + rh * 0.66, 24, 500, KX.sub);
+    L.forEach(function (it, n) { var ry = yy + 56 + n * rh + rh * 0.68; ulTxt(g, it.name, x, ry, tw - 130, 25, 500, KX.ink); cText(g, usPct(it.ret), x + tw, ry, 25, 600, it.ret >= 0 ? KX.up : KX.dn, "right"); });
+  });
+  if (hasMv) {
+    var my = KX.H - 62 - stripH + 6, nm = isUS ? function (r) { return usKo(typeof briefName === "function" ? briefName(r) : r.sym, r.sym); } : function (r) { return briefName(r); };
+    [["많이 오른 종목", mv.up, KX.up], ["많이 내린 종목", mv.down, KX.dn]].forEach(function (b, i) { var tw = (KX.W - KX.P * 2 - gap) / 2, x = KX.P + i * (tw + gap); cRound(g, x, my, tw, stripH - 14, 12, KX.box); cText(g, b[0], x + 18, my + 34, 23, 700, b[2]); b[1].slice(0, 3).forEach(function (s, n) { var ry = my + 70 + n * 34; ulTxt(g, nm(s), x + 18, ry, tw - 150, 24, 500, KX.ink); cText(g, usPct(s.ret), x + tw - 18, ry, 24, 700, b[2], "right"); }); });
+  }
   kxFoot(c, isCoin ? "야후 파이낸스 · 한국시간 오전 9시 마감 기준 · 투자 권유 아님" : isUS ? "야후 파이낸스 종가 · S&P500 전 종목 폭 · 본 자료는 주가에 대한 판단이나 투자 권유를 포함하지 않습니다" : "네이버 증권 · 야후 파이낸스 종가 · 본 자료는 주가에 대한 판단이나 투자 권유를 포함하지 않습니다");
   return [{ name: isCoin ? "코인마감" : isUS ? "미국마감" : "마감한장", cv: c.cv }];
 }
@@ -302,11 +304,10 @@ function sectorDeck(mk) {
     var c = kxNew(title, sub, page, total, isUS ? "미국 마감" : "국내 마감"), g = c.g, cols = 2, gap = 18, bw = (KX.W - KX.P * 2 - gap) / cols, bh = Math.floor((KX.H - 60 - c.y - 10 - gap * 2) / 3);
     rows.slice(0, 6).forEach(function (s, i) {
       var x = KX.P + (i % cols) * (bw + gap), y = c.y + Math.floor(i / cols) * (bh + gap), col = s.avg == null ? KX.sub : s.avg >= 0 ? KX.up : KX.dn; cRound(g, x, y, bw, bh, 20, KX.box, KX.line);
-      cRound(g, x + 20, y + 18, cW(g, s.name, 22, 900) + 36, 40, 10, KX.ink); cText(g, s.name, x + 38, y + 46, 22, 900, KX.gold);
-      cText(g, s.avg == null ? "" : "평균 " + usPct(s.avg) + " · " + s.up + "/" + s.n + " 상승", x + bw - 20, y + 46, 15, 700, col, "right");
-      var yy = y + 76; if (s.why) yy = cWrap(g, s.why, x + 20, yy + 4, bw - 40, 16, 600, KX.up, 21, 2) + 6; else yy += 6;
+      ulTxt(g, s.name, x + 22, y + 48, bw * 0.55, 29, 800, KX.ink); if (s.avg != null) { ulText(g, usPct(s.avg), x + bw - 22, y + 46, 29, 800, col, "right"); cText(g, s.n + "개 중 " + s.up + "개 상승", x + bw - 22, y + 74, 19, 500, KX.sub, "right"); }
+      var yy = y + 84; if (s.why) yy = cWrap(g, s.why, x + 22, yy + 12, bw - 44, 21, 500, KX.sub, 27, 2) - 8;
       var L = s.items.slice(0, per), rh = Math.min(60, Math.floor((y + bh - 16 - yy) / Math.max(1, L.length))), fs = rh >= 52 ? 24 : 21;
-      if (!L.length) cText(g, "시세 없음", x + bw / 2, yy + 50, 16, 600, KX.sub, "center");
+      if (!L.length) cText(g, "시세 없음", x + 22, yy + 50, 24, 500, KX.sub);
       L.forEach(function (it, k) { var ry = yy + k * rh + rh / 2 + 8; cText(g, cFit(g, it.name, bw - 200, fs, 800), x + 20, ry, fs, 800, KX.ink); cText(g, usPct(it.ret), x + bw - 20, ry, fs, 900, it.ret >= 0 ? KX.up : KX.dn, "right"); g.fillStyle = KX.line; g.fillRect(x + 20, ry + 14, bw - 40, 1); });
     });
     kxFoot(c, isUS ? "S&P500 전 종목 · 야후 파이낸스 종가 · 섹터는 GICS · 투자 권유 아님" : "코스피200 유니버스 · 네이버 급등 상위 · 업종은 거래소·네이버 분류 · 투자 권유 아님"); return c.cv;
@@ -327,6 +328,16 @@ function usSectorDeck() { return sectorDeck("us"); }
 function deckMk() { var m = (typeof MK !== "undefined" && MK.mk) || (typeof smMk === "function" ? smMk() : "all"); return m || "all"; }
 function closeAny() { var m = deckMk(); if (m === "all") { var out = []; ["kr", "us"].forEach(function (x) { try { out = out.concat(closeDeck(x)); } catch (e) {} }); if (!out.length) throw new Error("국내·미국 시장 데이터를 아직 준비하는 중이에요"); return out; } return closeDeck(m); }
 function sectorAny() { var m = deckMk(); if (m === "all") { var out = []; ["kr", "us"].forEach(function (x) { try { out = out.concat(sectorDeck(x)); } catch (e) {} }); if (!out.length) throw new Error("국내·미국 시장 데이터를 아직 준비하는 중이에요"); return out; } return sectorDeck(m); }
+/* v17.00 두 장 이상인 묶음엔 표지와 마무리를 — 표지 문장은 그 묶음의 실제 숫자로 */
+function kxWrap(key, fn) {
+  var o = null, day = cDate(KX.dayT || Date.now());
+  try {
+    if (key === "kr-news") { var N = krxNewsList(); if (N.length > 4) o = { small: cDate(Date.now()) + " 주요 뉴스", hook: ["오늘 시장을 움직인", "[[뉴스 " + N.length + "개]]"], sub: N.slice(0, 4).map(function (x) { return x.title; }), ask: "가장 중요하다고 보는 뉴스는 뭔가요?" }; }
+    if (key === "kr-flow") { var K = KRX.data || krxCached(), I = K && K.investor || {}, f = I.foreign && I.foreign.buy && I.foreign.buy[0], i = I.inst && I.inst.buy && I.inst.buy[0]; if (f) o = { small: "외국인 · 기관 수급", hook: ["외국인이 가장 많이 산 건", "[[" + f.name + "]]"], sub: i ? (i.name === f.name ? "기관도 같은 종목을 가장 많이 샀어요" : "기관이 가장 많이 산 건 " + i.name) : "", ask: "외국인과 기관, 누구를 더 참고하세요?" }; }
+    if (key === "sector" || key === "kr-sector" || key === "us-sector") o = { small: day + " 관심 테마", hook: ["오늘 돈이 몰린 [[테마]]는", "어디였을까?"], sub: "테마마다 많이 오른 종목과 큰 업종의 흐름을 나란히 놓았어요", ask: "지금 가장 관심 가는 테마는 어디인가요?" };
+  } catch (e) { o = null; }
+  return ulDeckWrap(fn, o);
+}
 var KRX_DECKS = [
   { key: "close", t: "🏁 오늘의 간단 시황 — 마감 한 장", d: "고른 시장(국내 · 미국 · 코인 · 전체=국내+미국) 지수 · 20일 흐름 · 관심 테마 6 × 4종목 막대 · 급등·급락·거래대금 알약", fn: closeAny, need: "any" },
   { key: "sector", t: "🧭 오늘의 관심 테마 · 큰 업종", d: "고른 시장 1장 관심 테마 6(각 5종목) · 2장 종목 수 많은 업종 6(국내 코스피200 / 미국 GICS)", fn: sectorAny, need: "any" },
@@ -339,7 +350,7 @@ var KRX_ALIAS = { "kr-close": function () { return closeDeck("kr"); }, "us-close
   var d0 = storyDecks; storyDecks = function () { var out = d0.apply(this, arguments); var F = krxFull(), hasNews = !!(F && F.data && (F.data.news || []).length), K = KRX.data || krxCached(); var hasInv = !!(K && K.investor && K.investor.foreign && K.investor.foreign.buy && K.investor.foreign.buy.length), j = 0; KRX_DECKS.forEach(function (x) { if (x.key === "kr-flow" && K && !hasInv) return;   /* v12.82 네이버가 수급을 안 주는 날은 목록에서 뺀다 */ out.splice(1 + (j++), 0, { key: x.key, t: x.t, d: x.d, now: true, ready: x.key === "kr-flow" ? hasInv : x.need === "any" ? !!(K || krFrame() || usFrame()) : x.need === "kr" ? !!(K || krFrame()) : hasNews, group: "마감 · 테마" }); }); return out; };
   var r0 = storyReady; storyReady = function (kind) { if (/^(kr|us)-|^(close|sector)$/.test(kind)) { var x = KRX_DECKS.filter(function (d) { return d.key === kind; })[0]; if (!x) return !!(KRX.data || krxCached() || krFrame() || usFrame()); if (x.need === "daily") return !!(krxFull() && (krxFull().data.news || []).length); if (x.key === "kr-flow") return !!(KRX.data || krxCached()); var m = deckMk(); return m === "all" ? !!(krFrame() || usFrame() || KRX.data || krxCached()) : m === "kr" ? !!(KRX.data || krxCached() || krFrame()) : !!mkFrame(m); } return r0.apply(this, arguments); };
   var p0 = storyPrepare; storyPrepare = function (key) { if (/^(kr|us)-|^(close|sector)$/.test(key)) { var m = deckMk(), wantKr = /^kr-/.test(key) || ((key === "close" || key === "sector") && (m === "kr" || m === "all")), wantUs = /^us-/.test(key) || ((key === "close" || key === "sector") && (m === "us" || m === "all")); var ps = [wantKr ? krxLoad(false).catch(function (e) { console.warn("kr", e); return null; }) : null, wantKr && typeof dlUniLoad === "function" ? dlUniLoad("kr").catch(function () { return null; }) : null, wantUs && typeof dlUniLoad === "function" ? dlUniLoad("us").catch(function () { return null; }) : null]; if (typeof nbRecent === "function" && !nbRecent() && typeof fetchRecent === "function") ps.push(Promise.resolve(typeof dataReady === "function" ? dataReady() : null).then(function () { return fetchRecent(); }).then(function (r) { if (r && typeof briefState !== "undefined" && !briefState.recent) briefState.recent = r; }).catch(function () {})); return Promise.all(ps); } return p0.apply(this, arguments); };
-  var c0 = storyCards; storyCards = function (key) { var x = KRX_DECKS.filter(function (d) { return d.key === key; })[0]; if (x) return x.fn(); if (KRX_ALIAS[key]) return KRX_ALIAS[key](); return c0.apply(this, arguments); };
+  var c0 = storyCards; storyCards = function (key) { var x = KRX_DECKS.filter(function (d) { return d.key === key; })[0]; if (x) return kxWrap(key, x.fn); if (KRX_ALIAS[key]) return kxWrap(key, KRX_ALIAS[key]); return c0.apply(this, arguments); };
   if (typeof hubTitleOf === "function") { var t0 = hubTitleOf; hubTitleOf = function (ctx) { var x = KRX_DECKS.filter(function (d) { return "story:" + d.key === ctx; })[0]; return x ? x.t.replace(/^\S+\s/, "") : t0.apply(this, arguments); }; }
 })();
 /* 오늘 브리핑 프롬프트에 '국내 급등 상위(업종)'를 넣어 sectors.why 를 쓰게 한다 */

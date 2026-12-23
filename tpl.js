@@ -6,8 +6,8 @@
             grid 숫자 12칸 · lines 한 줄 상식 · calendar 달력
    모든 틀은 같은 '명세(spec)' 모양을 받는다 → 앱 데이터(tplSpec)로도, AI 기획(tplFromPlan)으로도 같은 틀에 내용만 바뀐다.
    ============================================================ */
-var TPL = { W: 1080, H: 1350, P: 40, TOP: 300, BAND: 72, FOOT: 60 };
-var TPL_C = { paper: "#fbf8f1", ink: "#14161c", ink2: "#33363d", sub: "#7a7468", line: "#14161c", soft: "#e8e1d0", box: "#f3eee2", navy: "#14161c", black: "#14161c", gold: "#e6c57a", gold2: "#b8913f", goldHi: "#f1d48a", red: "#d9342b", blue: "#2f6fd6", green: "#2e7d4f", shade: "#cfc6b0", hl: "#f5e6b8", hlRed: "#fde2e1" };
+var TPL = { W: 1080, H: 1350, P: 40, TOP: 300, BAND: 72, FOOT: 84 };
+var TPL_C = { paper: "#ffffff", ink: "#0f1216", ink2: "#2b3038", sub: "#59606c", line: "#0f1216", soft: "#e4e5e8", box: "#f3f4f6", navy: "#0f1216", black: "#0f1216", gold: "#efb93c", gold2: "#80590a", goldHi: "#efb93c", red: "#e0322b", blue: "#1f5fe0", green: "#1a7f4b", shade: "#d5d8dd", hl: "#fdf1d3", hlRed: "#fdebea" };
 var TPL_CAT = {
   market: { icon: "📈", name: "마감 브리핑", desc: "지수 2개 + 주인공 3종목 + 8종목 등락", use: "매일 국내·미국·코인 마감" },
   rank: { icon: "🏆", name: "순위", desc: "12칸 순위표 (이름 + 숫자)", use: "1개월 수익률·거래대금·시총" },
@@ -19,59 +19,31 @@ var TPL_CAT = {
   lines: { icon: "💡", name: "한 줄 상식", desc: "왼쪽 → 오른쪽 7줄 + 노란 펀치라인 + 맺음말", use: "용어·세금·투자 격언" },
   calendar: { icon: "🗓️", name: "달력", desc: "한 달 달력 + 날짜 칸 메모", use: "이번 달 일정·발표일·휴장" }
 };
-/* uphill.lab 마크: 금색 둥근 네모 안 ↗ */
-function tplLogo(g, x, y, sz) {
-  cRound(g, x, y, sz, sz, sz * 0.22, TPL_C.gold);
-  g.strokeStyle = TPL_C.black; g.lineWidth = sz * 0.11; g.lineCap = "round"; g.lineJoin = "round";
-  var a = sz * 0.28, b = sz * 0.72; g.beginPath(); g.moveTo(x + a, y + b); g.lineTo(x + b, y + a); g.moveTo(x + sz * 0.44, y + a); g.lineTo(x + b, y + a); g.lineTo(x + b, y + sz * 0.56); g.stroke();
-}
-/* 우상향 선: 가는 금색 선이 오른쪽 끝에서 계단처럼 올라가며 화살표로 끝난다 (모든 양식 제목 아래 공통) */
-function tplUphill(g, x, y, w) {
-  g.strokeStyle = TPL_C.soft; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y); g.lineTo(x + w, y); g.stroke();
-  var e = x + w, pts = [[x, y], [e - 150, y], [e - 118, y - 10], [e - 96, y - 4], [e - 62, y - 22], [e - 44, y - 16], [e - 6, y - 40]];
-  g.strokeStyle = TPL_C.gold2; g.lineWidth = 4; g.lineCap = "round"; g.lineJoin = "round"; g.beginPath(); pts.forEach(function (p, i) { if (i) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); }); g.stroke();
-  g.beginPath(); g.moveTo(e - 22, y - 40); g.lineTo(e - 6, y - 40); g.lineTo(e - 8, y - 24); g.stroke();
-}
+/* v17.00 틀은 ulkit.js와 같은 얼굴: 흰 바탕 · 로고 · 큰 제목(형광펜) · 먹선 */
+function tplLogo(g, x, y, sz) { ulMark(g, x, y, sz); }
+function tplUphill(g, x, y, w) { g.fillStyle = TPL_C.ink; g.fillRect(x, y, w, 4); }
 function tplNew(meta) {
   var cv = document.createElement("canvas"); cv.width = TPL.W; cv.height = TPL.H; var g = cv.getContext("2d"); g.textBaseline = "alphabetic";
-  var P = TPL.P, W = TPL.W - P * 2, B = TPL.BAND;
-  g.fillStyle = TPL_C.paper; g.fillRect(0, 0, TPL.W, TPL.H);
-  // 위 검정 띠: 마크 + 우상향연구소 · UPHILL.LAB / 오른쪽 금색 테 카테고리
-  g.fillStyle = TPL_C.black; g.fillRect(0, 0, TPL.W, B); g.fillStyle = TPL_C.gold2; g.fillRect(0, B, TPL.W, 3);
-  tplLogo(g, P, (B - 40) / 2, 40);
-  cText(g, "우상향연구소", P + 54, B / 2 + 9, 26, 900, "#ffffff");
-  g.save(); if ("letterSpacing" in g) g.letterSpacing = "3px"; cText(g, "UPHILL.LAB", P + 54 + cW(g, "우상향연구소", 26, 900) + 14, B / 2 + 7, 15, 800, TPL_C.gold); g.restore();
-  var cat = TPL_CAT[meta.cat] || { icon: "📌", name: meta.cat || "" }, catTxt = cat.icon + " " + (meta.catName || cat.name), cw = cW(g, catTxt, 20, 800) + 36;
-  cRound(g, TPL.W - P - cw, (B - 40) / 2, cw, 40, 20, null, null); g.strokeStyle = TPL_C.gold; g.lineWidth = 2; g.stroke();
-  cText(g, catTxt, TPL.W - P - cw / 2, B / 2 + 7, 20, 800, TPL_C.gold, "center");
-  // 출처 · 기준
-  var sy = B + 34;
-  if (meta.source) { cText(g, cFit(g, "출처  " + meta.source, W, 18, 600), P, sy, 18, 600, TPL_C.sub); sy += 24; }
-  if (meta.source2) { cText(g, cFit(g, "· " + meta.source2, W, 18, 600), P, sy, 18, 600, TPL_C.sub); sy += 24; }
-  // 제목 (아주 굵게) + 우상향 선
+  var P = TPL.P, W = TPL.W - P * 2; ulPaper(g, TPL.W, TPL.H); var cat = TPL_CAT[meta.cat] || { name: meta.cat || "" };
+  ulTop(g, { P: P, date: String(meta.catName || cat.name || "").replace(/^[^가-힣A-Za-z0-9]+/, "") });
+  var sy = 110;
   var ic = typeof TPL_ICON !== "undefined" && TPL_ICON[meta.cat], TW = ic ? W - 118 : W;   // v10.7 보관함의 양식 기본 아이콘 (제목 오른쪽)
   var lines = String(meta.title || "").split("\n").filter(Boolean).slice(0, 2);
   if (lines.length === 1 && cW(g, cPlain(lines[0]), 64, 900) > TW) { var t0 = lines[0], sp = t0.indexOf(" ", Math.floor(t0.length / 2) - 2), cut = sp > 0 && sp < t0.length - 3 ? sp : Math.ceil(t0.length / 2); lines = [t0.slice(0, cut).trim(), t0.slice(cut).trim()]; }
-  var size = lines.length > 1 ? 80 : 96;
+  var size = lines.length > 1 ? 80 : 98;
   lines.forEach(function (l) { while (size > 54 && cW(g, cPlain(l), size, 900) > TW) size -= 4; });
   var ty = sy + 8 + size * 0.86;
   if (ic) { var isz = 100, ix = TPL.W - P - isz, iy = sy + 2; g.save(); cRound(g, ix, iy, isz, isz, 22, null); g.clip(); g.drawImage(ic, ix, iy, isz, isz); g.restore(); cRound(g, ix, iy, isz, isz, 22, null); g.strokeStyle = TPL_C.soft; g.lineWidth = 2; g.stroke(); }
-  lines.forEach(function (l, i) { cRich(g, l, P, ty + i * size * 1.1, size, 900, TPL_C.ink, TPL_C.gold2); });
+  lines.forEach(function (l, i) { ulRich(g, l, P, ty + i * size * 1.12, size, 900, TPL_C.ink, false); }); UL.heads.push(lines.join(" "));
   if (meta.flag && typeof cFlag === "function") { var fh = Math.round(size * 0.62), fx = P + cW(g, cPlain(lines[0] || ""), size, 900) + 22; if (fx + fh * 1.9 < TPL.W - P - (ic ? 118 : 0)) cFlag(g, fx, ty - size * 0.72, fh, meta.flag); }   // v12.25 제목 옆 국기
   var y = ty + (lines.length - 1) * size * 1.1 + 30;
-  if (cW(g, cPlain(lines[lines.length - 1] || ""), size, 900) > W - 170) y += 30;   // 제목 끝이 화살표와 겹치지 않게
   tplUphill(g, P, y, W); y += 14;
   if (meta.sub) { cText(g, cFit(g, meta.sub, W, 24, 700), P, y + 26, 24, 700, TPL_C.ink2); y += 44; }
   return { cv: cv, g: g, y: y + 20, meta: meta };
 }
 function tplFoot(c, note) {
-  var g = c.g, P = TPL.P, F = TPL.FOOT, y0 = TPL.H - F;
-  g.fillStyle = TPL_C.black; g.fillRect(0, y0, TPL.W, F); g.fillStyle = TPL_C.gold2; g.fillRect(0, y0, TPL.W, 3);
-  var brand = "@uphill.lab", bw = cW(g, brand, 22, 900);
-  cText(g, cFit(g, note || c.meta.note || "StockMind 자동 집계 · 투자 판단과 책임은 본인에게", TPL.W - P * 2 - bw - 70, 17, 600), P, y0 + F / 2 + 8, 17, 600, "#a9a291");
-  tplLogo(g, TPL.W - P - bw - 38, y0 + F / 2 - 14, 28);
-  cText(g, brand, TPL.W - P, y0 + F / 2 + 9, 22, 900, TPL_C.gold, "right");
-  return c.cv;
+  var m = c.meta || {}, s = m.source ? "출처 " + m.source + (m.source2 ? " · " + m.source2 : "") + (note ? " · " + note : "") : note || m.note || "StockMind 집계 · 투자 판단과 책임은 본인에게";
+  ulFoot(c.g, s, { P: TPL.P, H: TPL.H }); return c.cv;
 }
 function tplN(a, b) { return TPL.H > 1500 ? b : a; }   // v12.23 릴스형이면 더 많은 항목(내용 추가 우선)
 function tplK() { return TPL.H / 1350; }   // v12.22 릴스형(1920)이면 1.42 — 고정 높이 칸을 이 배율로 늘린다

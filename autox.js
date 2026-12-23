@@ -82,7 +82,7 @@ function atDeckList(R) {
   var name = function (ctx) { var x = hubTopics().filter(function (y) { return y.ctx === ctx; })[0]; return x ? cPlain(x.t).replace(/^[^가-힣A-Za-z0-9]+/, "").replace(/\s*\((약 )?\d+장\)\s*$/, "") : ctx; };
   if (R.slot === "coin") { add("coin", "brief", "코인 하루 정리"); return L; }
   if (R.slot === "close") { if (R.krOff) return L; add("kr", "brief", "국내 마감 정리"); add("kr", "story:close", "마감 한 장"); add("kr", "story:kr-flow", "외국인 · 기관 수급"); add("kr", "story:sector", "관심 테마 · 큰 업종"); add("kr", "hub:daily", "국내 데일리"); return L; }
-  if (WD.d && WD.d.day === atDay()) add("all", "world", "시장 · 세계 현황");
+  if (typeof WD !== "undefined" && WD.d && WD.d.day === atDay()) add("all", "world", "시장 · 세계 현황");
   add("us", "brief", "미국 시장 정리"); add("all", "issues", "핵심 이슈 5"); add("us", "hub:daily", "미국 데일리"); if (smDailyFull()) add("all", "story:kr-news", "오늘의 주요 뉴스");
   var k = new Date(Date.now() + 9 * 3600e3), dow = k.getUTCDay(), dd = k.getUTCDate(), last = new Date(Date.UTC(k.getUTCFullYear(), k.getUTCMonth() + 1, 0)).getUTCDate();
   if (dow === 0) add("all", "per:weekReview", "한 주 정리"); if (dow === 1) add("all", "per:weekPreview", "한 주 예상"); if (dd === last) add("all", "per:monthReview", "한 달 정리"); if (dd === 1) add("all", "per:monthPreview", "한 달 예상");
@@ -146,7 +146,7 @@ function atRun(slot, o) {
     var first = S.ai && stopAi ? Promise.resolve({ st: "bad", msg: "앞 단계와 같은 이유로 건너뜀 — " + stopAi }) : go().catch(function (e) { if (k === "boot" || (S.ai && !atHopeless(e.message) && k !== "follow" && k !== "copy")) { row.retry = 1; return atWait(o.fast ? 50 : 20000).then(go); } throw e; });
     return first.catch(function (e) { if (S.ai && atHopeless(e.message)) stopAi = e.message; return { st: "bad", msg: e.message || "알 수 없는 이유" }; }).then(function (r) { row.st = r.st; row.msg = String(r.msg || "").slice(0, 700); row.ms = Date.now() - t0; atPaint(); return atSave(R).then(function () { if (k === "boot" && r.st === "bad") throw new Error("시세를 읽지 못해 멈춤"); }); });
   }); }, Promise.resolve()); }).catch(function (e) { R.stop = e.message; }).then(function () {
-    R.done = true; R.end = Date.now(); if (WD.d && WD.d.day === atDay()) R.head = WD.d.data.headline; var u0 = AT.spend ? AT.spend.usd : null;
+    R.done = true; R.end = Date.now(); if (typeof WD !== "undefined" && WD.d && WD.d.day === atDay()) R.head = WD.d.data.headline; var u0 = AT.spend ? AT.spend.usd : null;
     return atPost({ get: 1 }).then(function (j) { if (j && j.ok) { if (j.sub) { AT.sub = j.sub; if (typeof SB !== "undefined") SB.st = j.sub; } if (u0 != null && j.spend) R.usd = Math.max(0, +(j.spend.usd - u0).toFixed(3)); AT.spend = j.spend; AT.hist = j.hist; } }).catch(function () {}).then(function () { return atSave(R); });
   }).then(function (saved) { window.alert = al0; try { smSetMk(mk0, true); } catch (e) {} var out = atSlim(R); out.saved = saved; AT.run = null; atPaint(); return out; });
 }
@@ -171,6 +171,7 @@ function atSum(r) { var S = r.steps || []; return { ok: S.filter(function (x) { 
 function atHtml() {
   var T = (AT.today && AT.today.day === atDay() && AT.today.runs) || {}, run = AT.run, h = "", order = ["morning", "coin", "close"], C = AT.cfg || {};
   h += '<div class="atTop"><div><h2>오늘 결과</h2><p>수집 · 정리 · 카드 · 글까지 자동으로 끝난 것을 여기서 확인만 하면 돼요</p></div><div class="atTopR"><button class="wdBtn" data-at="cfg">설정</button><button class="wdBtn on" data-at="run"' + (run ? " disabled" : "") + '>' + (run ? "실행하는 중" : "지금 실행") + '</button></div></div>';
+  if (window.SM_MISS && SM_MISS.length) h += '<div class="wdErr"><b>저장소에 올라가지 않은 파일이 있어요</b> ' + atE(SM_MISS.join(", ")) + ' — 이 파일을 GitHub에 올려야 정리와 카드가 만들어져요</div>';
   if (AT.err) h += '<div class="wdErr"><b>기록을 불러오지 못했어요</b> ' + atE(AT.err) + '</div>';
   if (AT.open === "cfg") h += atCfgHtml(C);
   if (AT.open === "run" && !run) h += '<section class="atBox atPick"><h3>무엇을 지금 돌릴까요?</h3><div>' + order.map(function (s) { return '<button data-at="go:' + s + '"><b>' + AT_SLOT[s].t + '</b><span>' + AT_SLOT[s].d + '</span></button>'; }).join("") + '</div><label><input type="checkbox" data-atforce> 오늘 이미 만든 정리와 브리핑도 새로 만들기 (구독 사용량을 한 번 더 써요)</label><p>이 화면을 켜 둔 동안 돌아가요. 매일 자동 실행은 화면을 꺼도 됩니다.</p></section>';
@@ -185,7 +186,7 @@ function atHtml() {
   var anyRun = order.some(function (s) { return T[s]; });
   if (anyRun) h += '<section class="atBox"><h3>확인할 것 ' + (iss.length ? '<em>' + iss.length + '</em>' : "") + '</h3>' + (iss.length ? '<ul class="atIss">' + iss.map(function (o) { return '<li class="' + o.x.st + '"><span class="i">' + atIc(o.x.st) + '</span><div><b>' + atE(o.x.t) + '</b><small>' + AT_SLOT[o.s].t + '</small><p>' + atE(o.x.msg) + '</p></div>' + (o.x.k ? '<button class="wdBtn" data-at="re:' + o.s + ":" + o.x.k + '"' + (run ? " disabled" : "") + '>다시</button>' : "") + '</li>'; }).join("") + '</ul>' : '<p class="atOkay">' + atIc("ok") + ' 모두 정상이에요. 카드만 골라서 올리면 됩니다.</p>') + '</section>';
   /* 오늘 한 문장 */
-  var W = WD.d && WD.d.day === atDay() ? WD.d.data : null; if (W) h += '<section class="wdHero atHead"><p class="wdMood ' + (/선호/.test(W.mood) ? "u" : /회피/.test(W.mood) ? "d" : "m") + '">' + (W.mood ? "<b>" + atE(W.mood) + "</b>" : "") + atE(W.moodWhy) + '</p><h3>' + atE(W.headline) + '</h3><button class="wdBtn" data-at="world">시장 · 세계 현황 읽기</button></section>';
+  var W = typeof WD !== "undefined" && WD.d && WD.d.day === atDay() ? WD.d.data : null; if (W) h += '<section class="wdHero atHead"><p class="wdMood ' + (/선호/.test(W.mood) ? "u" : /회피/.test(W.mood) ? "d" : "m") + '">' + (W.mood ? "<b>" + atE(W.mood) + "</b>" : "") + atE(W.moodWhy) + '</p><h3>' + atE(W.headline) + '</h3><button class="wdBtn" data-at="world">시장 · 세계 현황 읽기</button></section>';
   /* 카드 */
   var D = []; order.slice().reverse().concat(["manual"]).forEach(function (s) { var r = run && run.slot === s ? run : T[s]; (r && r.decks || []).forEach(function (d) { D.push({ s: s, d: d }); }); });
   if (D.length) { var post = oxPostLoad(); h += '<section class="atBox"><h3>완성된 카드 <small>' + D.length + "묶음 " + D.reduce(function (a, x) { return a + x.d.n; }, 0) + '장</small></h3><div class="atDecks">' + D.map(function (x) { var d = x.d, id = x.s + ":" + d.d, bad = (d.chk && d.chk.length || 0) + ((d.cap && d.cap.odd || []).length ? 1 : 0), pk = x.s + "/" + d.ctx;
@@ -231,7 +232,7 @@ function atImgs(root) { Array.prototype.forEach.call(root.querySelectorAll("img[
 function atPaint() { if (typeof currentTab !== "undefined" && currentTab === "auto") renderAuto(); }
 function renderAuto() {
   var box = document.getElementById("autoBody"); if (!box) return;
-  if (!AT.loaded && !AT.loading) { AT.loading = true; Promise.all([atLoad(), wdLoad()]).then(function () { AT.loading = false; if (currentTab === "auto") renderAuto(); }); }
+  if (!AT.loaded && !AT.loading) { AT.loading = true; Promise.all([atLoad(), typeof wdLoad === "function" ? wdLoad() : null]).then(function () { AT.loading = false; if (currentTab === "auto") renderAuto(); }); }
   box.innerHTML = atHtml(); atImgs(box); if (typeof sbBind === "function") sbBind(box);
   box.onclick = function (e) { var b = e.target.closest ? e.target.closest("[data-at]") : null; if (b && box.contains(b) && !b.disabled) atAct(b.getAttribute("data-at"), b, box); };
   Array.prototype.forEach.call(box.querySelectorAll("[data-atpost]"), function (c) { c.onchange = function () { oxPostSet(c.getAttribute("data-atpost"), c.checked); c.closest(".atDeck").classList.toggle("done", c.checked); }; });

@@ -10,15 +10,16 @@
    ============================================================ */
 var SH = {
   secs: [
-    { id: "market", t: "시장", d: "지금 오르나 내리나", pages: ["home", "map", "macro", "ipo", "news"] },
+    { id: "market", t: "시장", d: "지금 오르나 내리나", pages: ["home", "world", "map", "macro", "ipo", "news"] },
     { id: "stock", t: "종목", d: "무엇을 살까", pages: ["single", "rank", "compare", "follow", "core"] },
     { id: "big", t: "큰손", d: "누가 사고 파나", pages: ["guru", "disc"] },
     { id: "mine", t: "내 투자", d: "내 돈은 어디에", pages: ["watch", "sim", "div"] },
-    { id: "make", t: "만들기", d: "운영자 전용", pages: ["ops", "data", "brief", "onecard", "report", "analyst", "channel"] },
+    { id: "make", t: "만들기", d: "운영자 전용", pages: ["auto", "ops", "data", "brief", "onecard", "report", "analyst", "channel"] },
     { id: "learn", t: "배우기", d: "처음이라면", pages: ["guide", "mind"] }
   ],
   pages: {
     home: { t: "홈", d: "지금 시장이 고점에서 얼마나 내려와 있는지", tab: "home" },
+    world: { t: "시장·세계", d: "오늘 시장과 세계 소식을 핵심만", tab: "world", own: 1 },
     map: { t: "시장 지도", d: "전 종목이 각자 고점에서 얼마나 내려왔는지", tab: "watch", wp: "map" },
     macro: { t: "매크로", d: "환율, 금리, 유동성과 과거 같은 조건", tab: "watch", wp: "macro", own: 1 },
     ipo: { t: "공모주", d: "청약 일정과 상장 뒤 성적", tab: "watch", wp: "ipo", own: 1 },
@@ -33,6 +34,7 @@ var SH = {
     watch: { t: "관심 종목", d: "내 종목이 지금 어디에 있는지", tab: "watch", wp: "list" },
     sim: { t: "내 자산", d: "보유 현황, 과거 시뮬레이션, 리밸런싱", tab: "sim" },
     div: { t: "배당", d: "받을 배당과 세금 계산", tab: "watch", wp: "div", own: 1 },
+    auto: { t: "오늘 결과", d: "자동으로 끝난 정리와 카드를 확인", tab: "auto", own: 1 },
     ops: { t: "작업실", d: "오늘 할 일을 순서대로", tab: "ops", own: 1 },
     data: { t: "데이터", d: "시세가 최신인지 확인", tab: "data", own: 1 },
     brief: { t: "브리핑", d: "오늘 시장을 숫자로 정리", tab: "brief", own: 1 },
@@ -80,6 +82,8 @@ var SH_IC = {
   p_watch: '<path d="M12 4.2l2.4 4.9 5.4.8-3.9 3.8.9 5.4-4.8-2.6-4.8 2.6.9-5.4-3.9-3.8 5.4-.8z"/>',
   p_sim: '<path d="M11.5 4.5a8 8 0 1 0 8 8h-8z"/><path d="M15 3.8a8 8 0 0 1 5.2 5.2H15z"/>',
   p_div: '<circle cx="12" cy="12" r="8.5"/><path d="M14.6 9.6c-.5-.9-1.5-1.4-2.6-1.4-1.5 0-2.7.8-2.7 1.9 0 2.8 5.5 1.2 5.5 3.9 0 1.2-1.2 2-2.8 2-1.2 0-2.3-.5-2.8-1.5"/><path d="M12 6.5v1.7M12 16v1.5"/>',
+  p_auto: '<path d="M20 12a8 8 0 1 1-2.600-5.900"/><path d="M20.500 4v4.200h-4.200"/><path d="M8.600 12.300l2.400 2.400 4.300-4.800"/>',
+  p_world: '<circle cx="12" cy="12" r="8.500"/><path d="M3.500 12h17"/><path d="M12 3.500c2.500 2.400 3.700 5.200 3.700 8.500s-1.200 6.100-3.700 8.500c-2.500-2.400-3.700-5.200-3.700-8.500s1.200-6.100 3.700-8.500z"/>',
   p_ops: '<path d="M4.5 7l1.7 1.7 3-3.2M4.5 13.5l1.7 1.7 3-3.2"/><path d="M12.5 7.5h7M12.5 14h7M5 19.5h14.5"/>',
   p_data: '<ellipse cx="12" cy="6.5" rx="7" ry="3"/><path d="M5 6.5v11c0 1.7 3.1 3 7 3s7-1.3 7-3v-11"/><path d="M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/>',
   p_brief: '<path d="M3.5 17.5h17"/><path d="M6.5 17.5a5.5 5.5 0 0 1 11 0"/><path d="M12 6v2.3M5.2 9.3l1.6 1.6M18.8 9.3l-1.6 1.6"/>',
@@ -243,7 +247,7 @@ function shPaint() {
   if (SH.sig !== sig) {
     SH.sig = sig;
     var wide = document.documentElement.classList.contains("shWide");
-    rail.innerHTML = '<div class="shHead"><button type="button" class="shLogo" data-shgo="home" aria-label="StockMind 홈"><img src="/icons/icon-192.png?v=2" alt="" width="44" height="44"><b>StockMind</b></button></div><div class="shSecs">' + secs.map(function (x) {
+    rail.innerHTML = '<div class="shHead"><button type="button" class="shLogo" data-shgo="home" aria-label="StockMind 홈"><img src="/icons/icon-192.png?v=2" alt="" width="44" height="44"><b>StockMind</b></button></div><div class="shSecs">' + (owner ? secs.filter(function (x) { return x.id === "make"; }).concat(secs.filter(function (x) { return x.id !== "make"; })) : secs).map(function (x) {
       var ps = shPagesOf(x);
       return '<div class="shSec' + (x.id === S.id ? " on" : "") + '"><button type="button" class="shSecB" data-shsec="' + x.id + '"' + (x.id === S.id ? ' aria-current="true"' : "") + '>' + shIc(x.id, 23) + '<span>' + x.t + '</span>' + (x.d ? '<small>' + x.d + '</small>' : "") + '</button>' +
         '<div class="shFly"><div class="shFlyIn"><b>' + x.t + '</b>' + ps.map(function (p) { return '<button type="button" data-shgo="' + p + '" class="' + (p === cur ? "on" : "") + '"' + (p === cur ? ' aria-current="page"' : "") + ' title="' + shEsc(SH.pages[p].d) + '">' + shIc("p_" + p, 19) + '<span>' + SH.pages[p].t + '</span>' + (done[p] ? '<em title="오늘 끝냄">완료</em>' : "") + '</button>'; }).join("") + '</div></div></div>';

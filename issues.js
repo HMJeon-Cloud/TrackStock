@@ -209,16 +209,17 @@ function issuesCard(list, page, total) {
   function newsFor(it) { var key = String(it.title || "").replace(/^[^가-힣A-Za-z0-9]+/, "").split(/[ +\-—(]/)[0]; if (!key || key.length < 1) return null; var hit = newsAll.filter(function (n) { return String(n.title || "").indexOf(key) >= 0; })[0]; return hit ? (typeof cNewsClean === "function" ? cNewsClean(hit.title) : String(hit.title)) + (hit.press ? " · " + hit.press : "") : null; }
   function whyFor(it) { var w = typeof ISS_WHY !== "undefined" && ISS_WHY[it.title]; return w && w.why && w.conf !== "하" && !(w.bad && w.bad.length) ? "왜? " + String(w.why).replace(/\s+/g, " ") : null; }   /* v12.42 Claude가 찾은 이유(확신 상·중만) 우선 */
   var extra = list.map(function (it) { return whyFor(it) || (reel ? newsFor(it) : null); }), anyExtra = extra.some(Boolean);
-  var per = reel && anyExtra ? Math.floor((CARD.H - 110 - c.y) / list.length) : Math.min(Math.round(150 * (reel ? CARD.H / 1350 : 1)), Math.floor((CARD.H - 110 - c.y) / list.length));
+  var per = Math.min(Math.round(230 * (reel ? CARD.H / 1350 : 1)), Math.floor((CARD.H - 100 - c.y) / list.length));
+  /* v17.00 순위 숫자 · 제목 · 근거 숫자 · (있으면) 이유 — 남은 높이를 다 쓴다. 1위는 먹색으로 강조 */
+  var pcts = list.map(function (it) { var m = String(it.title).match(/[+\-−]\d+(?:\.\d+)?%/); return m ? m[0] : ""; }); ulLog("bars", list.map(function (it, k) { return { l: String(it.title).replace(/[+\-−]\d+(?:\.\d+)?%.*$/, "").replace(/\s*—\s*\S*\s*$/, "").trim().slice(0, 12), v: ulNum(pcts[k]), txt: pcts[k] }; }).filter(function (x) { return x.v != null; }));
   list.forEach(function (it, i) {
-    var y = c.y, bh = per - 12, ex = extra[i], mid = y + bh / 2 - (ex ? 22 : 0);
-    cBox(g, P, y, W, bh, 16);
-    cText(g, String(i + 1), P + 44, y + bh / 2 + 18, 50, 800, CARD_C.gold, "center");
-    var tx = P + 92, tw = W - 116;
-    var ts = reel ? 34 : 31; while (ts > 23 && cW(g, it.emoji + " " + it.title, ts, 800) > tw) ts -= 1;
-    cText(g, cFit(g, it.emoji + " " + it.title, tw, ts, 800), tx, mid - 4, ts, 800, CARD_C.txt);
-    cText(g, cFit(g, it.sub, tw, 22, 500), tx, mid + 30, 22, 500, CARD_C.sub);
-    if (ex) { g.fillStyle = CARD_C.gold; g.fillRect(tx, mid + 52, 4, 30); cText(g, cFit(g, ex, tw - 16, 21, 600), tx + 14, mid + 75, 21, 600, CARD_C.txt); }
+    var y = c.y, h = per - 10, ex = extra[i], top = i === 0, ink = top ? UL.C.onInk : CARD_C.txt, sub = top ? UL.C.onInk2 : CARD_C.sub, tx = P + 74, big = pcts[i], T = String(it.title), nm = big ? T.replace(big, "").replace(/\s{2,}/g, " ").replace(/\s*—\s*(?=\s|$)/, " — ").replace(/[\s—]+$/, "").trim() : T;
+    if (top) cRound(g, P - 16, y, W + 32, h, 14, UL.C.ink); else { g.fillStyle = CARD_C.line; g.fillRect(P, y + per - 4, W, 2); }
+    var bs = Math.min(58, Math.round(per * 0.3)), bw = big ? ulW(g, big, bs, 800) : 0, tw = W - 74 - (bw ? bw + 30 : 0), F = ulFit(g, [nm], tw, bs * 1.25, Math.min(40, Math.round(per * 0.25)), 27, 800, 1.2), n = F.lines.length, hasEx = ex && per > 130, blk = n * F.lh + 34 + (hasEx ? 40 : 0), ty = y + (h - blk) / 2 + F.size * 0.92;
+    ulText(g, String(i + 1), P + (top ? 6 : 0), y + h / 2 + 18, 50, 800, top ? UL.C.gold : UL.C.mute);
+    F.lines.forEach(function (l, k) { ulText(g, l, tx, ty + k * F.lh, F.size, 800, ink); }); var sy = ty + (n - 1) * F.lh + 38; ulTxt(g, it.sub, tx, sy, tw, 25, 500, sub);
+    if (hasEx) ulTxt(g, ex, tx, sy + 38, W - 74, 25, 600, top ? UL.C.gold : CARD_HI);
+    if (big) ulText(g, big, P + W - (top ? 6 : 0), y + h / 2 + bs * 0.34, bs, 800, /^\+/.test(big) ? (top ? UL.C.upOnInk : CARD_C.up) : top ? UL.C.downOnInk : CARD_C.down, "right");
     c.y += per;
   });
   cFoot(c, "종가 기준 자동 집계 · 투자 조언 아님");

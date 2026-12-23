@@ -8,236 +8,121 @@
      news        뉴스 덱 — 오늘 아침 기사 제목 → 그 자산의 실제 숫자 (말과 숫자 비교)
    v10.0: deep.js의 조건부 통계 카드(승률·중앙값·최악, 닮은 날, 분할 vs 일시, 시작 시점 분포)가 각 덱 마무리 앞에 붙고, "데이터 기준 제안"을 명시한다.
    ============================================================ */
-var NB = { W: 1080, H: 1350, PAD: 60, SPLIT: 450 };   // v12.78 위 결론 영역 0~450 / 아래 근거 450~1350 (제목 공간을 줄이고 내용을 더)
-var NB_C = { black: "#111111", light: "#f7f5f0", navy: "#1f2a44", txt: "#1c2333", sub: "#6b7280", line: "#e4dfd3", gold: "#e6c57a", gold2: "#c9a24f", up: "#d9342b", down: "#2f6fd6", teal: "#5b9bb5", white: "#ffffff", grey: "#9aa3b2", box: "#eeeae1" };
+var NB = { W: 1080, H: 1350, PAD: 64, SPLIT: 450 };   // v17.00 SPLIT은 장마다 결론 길이에 맞춰 정해진다(nbTop)
+var NB_C = { black: "#0f1216", light: "#f3f4f6", navy: "#0f1217", txt: "#0f1216", sub: "#59606c", line: "#e4e5e8", gold: "#efb93c", gold2: "#80590a", up: "#e0322b", down: "#1f5fe0", teal: "#1a7f4b", white: "#ffffff", grey: "#a9aeb7", box: "#f3f4f6" };
 var NB_ASSETS = { "SPY": "S&P500", "QQQ": "나스닥100", "^KS11": "코스피", "SCHD": "미국 배당주", "TLT": "장기채", "IEF": "중기채", "SHY": "단기채", "GLD": "금", "DBC": "원자재", "BTC-USD": "비트코인", "KRW=X": "달러/원", "USO": "원유", "^GSPC": "S&P500", "^IXIC": "나스닥", "005930.KS": "삼성전자", "000660.KS": "SK하이닉스" };
 var NB_WORD = { label: "연구노트", obs: "관찰", next: "다음 장 →", save: "저장해 두기", cta: "댓글로 생각 남기기" };
 /* 받침에 따라 은/는, 이/가, 을/를 */
 function nbJosa(w, pair) { var ch = String(w).slice(-1), code = ch.charCodeAt(0), bat = code >= 0xAC00 && code <= 0xD7A3 ? (code - 0xAC00) % 28 !== 0 : /[0-9]$/.test(ch) ? /[013678]$/.test(ch) : /[^aeiouAEIOU\s]$/.test(ch) && /[A-Za-z]$/.test(ch) ? /[lmnrLMNR]$/.test(ch) : false; var p = pair.split("/"); return w + (bat ? p[0] : p[1]); }
 function nbName(sym) { return NB_ASSETS[sym] || (typeof chName === "function" ? chName(sym) : sym); }
 
-/* ---------- 틀 v12.19 "숫자 먼저" — 우상향연구소 고유 배치 ----------
-   위 검정 띠(로고 + 진행 눈금) → 번호 알약 + 가는 줄 → 핵심 숫자(큰 글씨, 왼쪽) + 결론 문장(오른쪽) → 금색 시작 줄 → 근거 제목 → 본문 → 종이 발 (출처 · @uphill.lab 알약)
-   예전 '관찰 NN · 문장 아래 정렬 · 우상향 꺾은선 · 검정 발' 배치를 버렸다. 본문 채우기 함수들은 c.y / NB.H-96 그대로 쓰므로 영향 없음. */
-var NB_PAPER = "#fbf8f1", NB_INK = "#14161c", NB_HI = "#b8913f";
-var NB_HOOK_TOP = 160, NB_RULE = NB.SPLIT - 20;   // 결론 영역 시작 · 구분선 위치
-function nbBand(g, page, total) {
-  g.fillStyle = NB_PAPER; g.fillRect(0, 0, NB.W, NB.H);
-  nbTopBand(g, page, total);
-}
-function nbTopBand(g, page, total) {   // 검정 띠만 다시 그림 (본문은 건드리지 않음)
-  g.fillStyle = NB_INK; g.fillRect(0, 0, NB.W, 72);
-  if (typeof cLogo === "function") cLogo(g, NB.PAD, 0);
-  // 진행 눈금(쪽 번호 대신): 금색 칸이 현재 쪽까지 채워진다
-  if (page && total) { var n = Math.min(12, total), segW = Math.min(26, Math.floor(220 / n) - 4), x0 = NB.W - NB.PAD - n * (segW + 4) + 4; for (var i = 0; i < n; i++) { g.fillStyle = i < page ? NB_C.gold : "rgba(255,255,255,0.22)"; g.fillRect(x0 + i * (segW + 4), 31, segW, 10); } }
-  else { var tag = NB_WORD.label; cText(g, tag, NB.W - NB.PAD, 43, 18, 800, NB_C.gold, "right"); }
-  g.fillStyle = NB_C.gold; g.fillRect(0, 72, NB.W, 3);
-}
+/* ---------- 틀 v17.00 — 모양은 ulkit.js 한 곳에서 정한다 (표지 먹색 + 실제 숫자 그림 / 안쪽 흰 바탕 + 결론 크게 + 근거 하나) ---------- */
+var NB_PAPER = "#ffffff", NB_INK = "#0f1216", NB_HI = "#80590a";
+var NB_HOOK_TOP = 160, NB_RULE = NB.SPLIT - 20;   // (예전 호환용 이름)
 function nbNew(page, total) {
   var cv = document.createElement("canvas"); cv.width = NB.W; cv.height = NB.H;
-  var g = cv.getContext("2d"); g.textBaseline = "alphabetic";
-  nbBand(g, page, total);
-  return { cv: cv, g: g, y: NB.SPLIT + 60 };
+  var ctx = cv.getContext("2d"); ctx.textBaseline = "alphabetic"; var rec = ulRec(ctx), c = { cv: cv, g: rec.g, ctx: ctx, rec: rec, y: 200, page: page, total: total };
+  ulPaper(ctx, NB.W, NB.H); ulTop(ctx, { page: page, total: total });
+  return c;
 }
-/* 구분선: 굵은 먹선 + 왼쪽 금색 시작 토막 (우상향연구소 '금색 시작' 모티프) */
-function nbRule(g, y) { var P = NB.PAD; g.fillStyle = NB_INK; g.fillRect(P, y, NB.W - P * 2, 3); g.fillStyle = NB_C.gold2; g.fillRect(P, y - 3, 120, 9); }
-/* 결론 먼저: 번호 알약 + 핵심 숫자(큰 글씨) + 결론 문장. 숫자가 없으면 문장만 크게 */
+/* 결론: 첫 빈 줄("") 앞 = 큰 문장, 뒤 = 작은 보충 문장. room = 쓸 수 있는 높이 → 쓴 높이를 돌려준다 */
+function nbHeadDraw(g, c, room, max, draw) {
+  var P = NB.PAD, W = NB.W - P * 2, L = c.lines, cut = L.indexOf(""), big = (cut > 0 ? L.slice(0, cut) : L).filter(function (l) { return l.trim(); }), small = cut > 0 ? L.slice(cut + 1).filter(function (l) { return l.trim(); }) : [];
+  if (!cut) big = L.filter(function (l) { return l.trim(); });
+  var S = small.length ? ulFit(g, [small.join(" ")], W, 150, 32, 27, 500, 1.42) : null, sh = S ? S.lines.length * S.lh + 26 : 0;
+  var F = ulFit(g, [big.join(" ")], W, Math.max(90, room - sh), max, 44, 900, 1.24), F2 = big.length > 1 && big.length < 4 ? ulFit(g, big, W, Math.max(90, room - sh), max, 44, 900, 1.24) : null;
+  if (F2 && F2.lines.length <= Math.max(3, F.lines.length) && F2.size >= F.size * 0.78) F = F2;   // 원래 끊어 쓴 줄을 살린다
+  var h = F.lines.length * F.lh + sh;
+  if (draw != null) {
+    var y = draw + F.size * 0.98; F.lines.forEach(function (l, i) { ulRich(g, l, P, y + i * F.lh, F.size, 900, NB_INK, false); });
+    if (S) { var sy = draw + F.lines.length * F.lh + 22 + S.size; S.lines.forEach(function (l, i) { ulRich(g, l, P, sy + i * S.lh, S.size, 500, NB_C.sub, false); }); }
+  }
+  return h;
+}
+var NB_TOP = 136;
 function nbTop(c, n, lines, page, total) {
-  var g = c.g, P = NB.PAD, W = NB.W - P * 2;
-  if (page && total) nbTopBand(g, page, total);   // 진행 눈금(nbNew 가 쪽 번호 없이 불렸을 때)
-  var num = n < 10 ? "0" + n : String(n); cRound(g, P, 98, 66, 36, 18, NB_INK); cText(g, num, P + 33, 124, 20, 900, NB_C.gold, "center");
-  g.fillStyle = NB_C.line; g.fillRect(P + 80, 115, W - 80, 2);
-  lines = (lines || []).map(function (l) { return l == null ? "" : String(l); });
-  var joined = lines.join(" "), m = joined.match(/\[\[([^\]]+)\]\]/), hero = m && m[1].length <= 9 && /[\d%]/.test(m[1]) ? m[1] : null;
-  var top = NB_HOOK_TOP, bottom = NB_RULE - 36, avail = bottom - top;
-  if (hero) {
-    // 왼쪽 큰 숫자
-    var hs = 150; while (hs > 72 && cW(g, hero, hs, 900) > 430) hs -= 4;
-    var hx = P, hy = top + Math.min(avail - 40, 150 + (avail - 150) / 2);
-    cText(g, hero, hx, hy, hs, 900, NB_INK); g.fillStyle = NB_C.gold; g.fillRect(hx, hy + 14, Math.min(430, cW(g, hero, hs, 900)), 10);
-    // 오른쪽 문장(숫자 자리는 비우고 나머지 강조는 금색)
-    var rest = lines.map(function (l) { return l.replace("[[" + hero + "]]", "").replace(/\s{2,}/g, " ").replace(/^[\s,·]+|[\s,·]+$/g, ""); }).filter(function (l) { return l.trim(); });
-    if (!rest.length) rest = [cPlain(joined).replace(hero, "").trim()];
-    var tx = P + 470, tw = W - 470, size = 40, lh = 54, flat;
-    function build() { flat = []; rest.forEach(function (l) { flat = flat.concat(nbSplit(g, l, tw, size)); }); }
-    build(); while (flat.length * lh > avail - 10 && size > 26) { size -= 2; lh = size * 1.35; build(); }
-    var y0 = top + (avail - flat.length * lh) / 2 + size;
-    flat.forEach(function (l, i) { cRich(g, l, tx, y0 + i * lh, size, 800, NB_INK, NB_HI); });
-  } else {
-    var size2 = 52, lh2 = 68, flat2;
-    function build2() { flat2 = []; lines.forEach(function (l) { flat2 = flat2.concat(nbSplit(g, l, W, size2)); }); }
-    build2(); while (flat2.length * lh2 > avail && size2 > 32) { size2 -= 2; lh2 = size2 * 1.32; build2(); }
-    while (size2 < 66) { var keep = [size2, lh2, flat2]; size2 += 2; lh2 = size2 * 1.32; build2(); if (flat2.length * lh2 > avail - 10) { size2 = keep[0]; lh2 = keep[1]; flat2 = keep[2]; break; } }
-    var yy = top + (avail - flat2.length * lh2) / 2 + size2 * 0.95;
-    flat2.forEach(function (l, i) { cRich(g, l, P, yy + i * lh2, size2, 800, NB_INK, NB_HI); });
-  }
-  nbRule(g, NB_RULE);
+  c.lines = (lines || []).map(function (l) { return l == null ? "" : String(l); }); c.page = page || c.page; c.total = total || c.total;
+  var hb = c.lines.indexOf(""); UL.heads.push((hb > 0 ? c.lines.slice(0, hb) : c.lines).join(" "));
+  ulPaper(c.ctx, NB.W, NB.H); ulTop(c.ctx, { page: c.page, total: c.total });
+  c.headH = nbHeadDraw(c.ctx, c, 300, 70, NB_TOP); c.split = NB_TOP + c.headH + 34; c.y = c.split; c.rec.start();
 }
-/* 근거 제목 + 부제 (왼쪽 금색 세로 막대) */
+/* 근거 제목 + 기준 */
 function nbBody(c, title, sub) {
-  var g = c.g, P = NB.PAD;
-  g.fillStyle = NB_C.gold2; g.fillRect(P, NB.SPLIT + 26, 8, sub ? 64 : 36);
-  cText(g, cFit(g, title, NB.W - P * 2 - 24, 30, 900), P + 24, NB.SPLIT + 52, 30, 900, NB_INK);
-  if (sub) cWrap(g, sub, P + 24, NB.SPLIT + 86, NB.W - P * 2 - 24, 20, 600, NB_C.sub, 26, 2);
-  c.y = NB.SPLIT + (sub && cWrapCount(g, sub, NB.W - P * 2 - 24, 20, 600) > 1 ? 140 : 120);
+  if (!c.split) { c.split = 170; c.rec.start(); }
+  var g = c.g, P = NB.PAD, W = NB.W - P * 2, y = c.split;
+  g.fillStyle = NB_INK; g.fillRect(P, y, W, 3); y += 50;
+  if (title) { ulTxt(g, cPlain(title), P, y, W, 32, 800, NB_INK); y += 12; }
+  if (sub) { var S = ulFit(g, [cPlain(sub)], W, 72, 24, 21, 500, 1.4); S.lines.slice(0, 3).forEach(function (l) { y += S.lh; cText(g, l, P, y - 6, S.size, 500, NB_C.sub); }); }
+  c.y = y + 26;
 }
-/* 종이 발: 먹선 + 출처(회색) + 오른쪽 검정 알약 @uphill.lab — 높이 64는 그대로(본문 채우기 함수 기준) */
+/* 발 + 남은 자리 정리: 빈 칸이 크면 결론 글씨를 키우고 근거를 아래로 내린다 */
 function nbFoot(c, src, cta) {
-  var g = c.g, P = NB.PAD, F = 64, y0 = NB.H - F;
-  g.fillStyle = NB_PAPER; g.fillRect(0, y0, NB.W, F); g.fillStyle = NB_INK; g.fillRect(P, y0, NB.W - P * 2, 2);
-  var pillW = cW(g, "@uphill.lab", 20, 900) + 64; cRound(g, NB.W - P - pillW, y0 + 14, pillW, 38, 19, NB_INK);
-  if (typeof cBrandMark === "function") cBrandMark(g, NB.W - P - pillW + 10, y0 + 20, 26); cText(g, "@uphill.lab", NB.W - P - 14, y0 + 40, 20, 900, NB_C.gold, "right");
-  cText(g, cFit(g, src || "StockMind 집계 · 야후 파이낸스 종가 · 과거 자료이며 투자 권유 아님", NB.W - P * 2 - pillW - 30, 16, 600), P, y0 + 27, 16, 600, NB_C.sub);
-  cText(g, cta || NB_WORD.next, P, y0 + 51, 16, 800, NB_HI);
-}
-function nbSplit(g, s, maxW, size) {
-  if (s === "") return [""];
-  var words = String(s).split(" "), lines = [], line = ""; cFont(g, size, 800);
-  words.forEach(function (w) { var t = line ? line + " " + w : w; if (g.measureText(cPlain(t)).width > maxW && line) { lines.push(line); line = w; } else line = t; });
-  if (line) lines.push(line);
-  var open = false; return lines.map(function (l) { var o = open, n = (l.match(/\[\[/g) || []).length - (l.match(/\]\]/g) || []).length; if (o) l = "[[" + l; if (n > 0) { l += "]]"; open = true; } else if (n < 0) open = false; return l; });
-}
-/* 표지: 위 종이(질문 크게) + 아래 검정 블록(설명 · 넘겨 보기) — 검정이 아래로 */
-function nbCover(small, lines, sub, meta, items) {
-  var c = nbNew(), g = c.g, P = NB.PAD, W = NB.W - P * 2;
-  cRound(g, P, 118, cW(g, small, 22, 800) + 36, 40, 20, null); g.strokeStyle = NB_HI; g.lineWidth = 2; g.stroke(); cText(g, small, P + 18, 146, 22, 800, NB_HI);
-  var size = 78, lh = 98, flat; function build() { flat = []; lines.forEach(function (l) { flat = flat.concat(nbSplit(g, l, W, size)); }); } build();
-  while (flat.length * lh > 480 && size > 54) { size -= 2; lh = size * 1.26; build(); }
-  var y = 300; flat.forEach(function (l, i) { cRich(g, l, P, y + i * lh, size, 900, NB_INK, NB_HI); });
-  var ry = y + (flat.length - 1) * lh + 60; nbRule(g, ry);
-  // 아래 검정 블록 — 제목 바로 아래부터 끝까지, 설명 글씨는 블록 높이에 맞춰 키운다(빈 곳 없이)
-  var by = ry + 70, bh = NB.H - by; g.fillStyle = NB_INK; g.fillRect(0, by, NB.W, bh);
-  items = (items || []).filter(Boolean).slice(0, 7); var listH = items.length ? items.length * 44 + 60 : 0;
-  var room = bh - 250 - listH, fs = 28, nl, ly;
-  if (Array.isArray(sub)) {   // v12.55 설명을 한 덩어리 문단 대신 '한 줄 = 사실 하나'로 — 숫자는 금색([[ ]])
-    var rows = sub.filter(Boolean).slice(0, 7), rh = Math.max(44, Math.min(62, Math.floor((room + 40) / Math.max(1, rows.length)))), rfs = Math.min(32, Math.round(rh * 0.56));
-    var ry0 = by + 54 + (items.length ? 0 : Math.max(0, (room - rows.length * rh) / 2));
-    rows.forEach(function (r, i) { var yy = ry0 + i * rh + rh / 2 + rfs * 0.36, f = rfs; while (f > 20 && cW(g, cPlain(r), f, 700) > W - 34) f -= 1; g.fillStyle = NB_C.gold; g.fillRect(P, yy - rfs * 0.62, 6, rfs * 0.78); cRich(g, r, P + 24, yy, f, 700, "#f3efe6", NB_C.gold); });
-    nl = rows.length; fs = rh / 1.5; ly = ry0 + rows.length * rh;
-  } else {
-    while (fs < 36 && cWrapCount(g, sub, W, fs + 2, 600) * (fs + 2) * 1.5 <= room) fs += 2; while (fs > 22 && cWrapCount(g, sub, W, fs, 600) * fs * 1.5 > room) fs -= 2;
-    nl = cWrapCount(g, sub, W, fs, 600); var ty = by + 60 + (items.length ? 0 : Math.max(0, (room - nl * fs * 1.5) / 2)) + fs;
-    ly = cWrap(g, sub, P, ty, W, fs, 600, "#f3efe6", fs * 1.5, 8);
-  }
-  if (items.length) {   // v12.24 '안에 든 숫자' 미리보기 — 가장 눈에 띄는 숫자 하나를 크게 먼저, 나머지는 몇 장에 숫자가 있는지만(넘기게)
-    var top = Math.max(ly + 30, by + 60 + nl * fs * 1.5 + 30);
-    g.fillStyle = "rgba(255,255,255,0.18)"; g.fillRect(P, top, W, 1); top += 24;
-    var norm = items.map(function (it, i) { return typeof it === "string" ? { t: it, v: "", i: i } : { t: it.t, v: it.v || "", q: it.q || "", strong: it.strong, i: i }; });
-    var ok = function (x) { return x.v && !/^[+\-−]?0(\.0+)?\s*%?$/.test(x.v.trim()); }, hero = norm.filter(function (x) { return ok(x) && x.strong; })[0];   // 단위가 있는 숫자(%·배·회·개·분수)만 — 기준선 같은 숫자는 크게 안 띄운다
-    if (hero) {
-      var hs = 92; while (hs > 50 && cW(g, hero.v, hs, 900) > W * 0.55) hs -= 4;
-      var lab = hero.q ? hero.q.replace(/□.*$/, "").replace(/[,·—\s]+$/, "") : cPlain(hero.t);   // 숫자 앞 문장(무엇의 숫자인지)
-      cText(g, cFit(g, (hero.i + 2) + "장 · " + (lab || cPlain(hero.t)), W, 24, 800), P, top + 26, 24, 800, "#f3efe6");
-      cText(g, hero.v, P, top + 34 + hs, hs, 900, NB_C.gold); g.fillStyle = NB_C.gold; g.fillRect(P, top + 50 + hs, Math.min(W * 0.55, cW(g, hero.v, hs, 900)), 6);
-      top += hs + 80;
+  var g = c.ctx; c.rec.stop();
+  if (c.rec.ops.length && c.lines) {
+    var spare = NB.H - 104 - Math.max(c.rec.maxY(), Math.min(c.y, NB.H - 104) - 30);
+    if (c.rec.maxY() > NB.H - 90) {   // 넘치면 근거 쪽을 세로로 조금 줄여 다시 앉힌다(잘리지 않게)
+      var k = Math.max(0.8, (NB.H - 98 - c.split) / (c.rec.maxY() - c.split)); ulPaper(g, NB.W, NB.H); ulTop(g, { page: c.page, total: c.total }); nbHeadDraw(g, c, 300, 70, NB_TOP); g.save(); g.translate(0, c.split * (1 - k)); g.scale(1, k); c.rec.play(0); g.restore();
+    } else if (spare > 60) {
+      var h2 = nbHeadDraw(g, c, c.headH + spare * 0.72, 96, null), dh = Math.max(0, h2 - c.headH), dy = dh + (spare - dh) * 0.42;
+      ulPaper(g, NB.W, NB.H); ulTop(g, { page: c.page, total: c.total }); nbHeadDraw(g, c, c.headH + spare * 0.72, 96, NB_TOP + (spare - dh) * 0.12); c.rec.play(dy);
     }
-    var rest = norm.filter(function (x) { return !hero || x.i !== hero.i; }), gap = Math.max(36, Math.min(56, Math.floor((NB.H - 140 - top) / Math.max(1, rest.length))));
-    rest = rest.slice(0, Math.max(1, Math.floor((NB.H - 140 - top) / gap)));
-    rest.forEach(function (x, k) {
-      var yy = top + k * gap + gap / 2 + 6;
-      cRound(g, P, yy - 22, 44, 28, 14, NB_C.gold); cText(g, String(x.i + 2).padStart(2, "0"), P + 22, yy - 2, 16, 900, NB_INK, "center");
-      var vw = x.v && !/\d/.test(cPlain(x.t)) ? 64 : 0; cText(g, cFit(g, cPlain(x.t), W - 80 - vw, 22, 700), P + 60, yy, 22, 700, "#f3efe6");
-      if (vw) { cRound(g, P + W - vw, yy - 26, vw, 36, 8, "rgba(255,255,255,0.10)"); cText(g, "??", P + W - vw / 2, yy + 2, 22, 900, NB_C.gold, "center"); }
-    });
   }
+  ulFoot(g, src || "StockMind 집계 · 야후 파이낸스 종가 · 과거 자료", { H: NB.H });
+}
+function nbSplit(g, s, maxW, size) { return s === "" ? [""] : ulLines(g, s, maxW, size, 800); }
+/* 표지: 먹색 전면 + 큰 질문. 그림은 묶음의 숫자가 다 모인 뒤(nbClose) 채워진다. items(장별 미리보기)는 장수로만 쓴다 */
+function nbCover(small, lines, sub, meta, items, art) {
+  return ulCover({ art: art, H: NB.H, small: small, hook: lines, sub: sub, meta: meta, total: items && items.length ? items.length + 2 : 0 });
+}
+function nbClose(q, lines, foot, total) { ulCoverDone(total); return ulClose(q, lines, foot, NB.H); }
 
-  cText(g, "넘겨서 보기 →", P, NB.H - 110, 30, 900, NB_C.gold);
-  cText(g, cFit(g, meta || cDate(Date.now()) + " 기준 · 과거 데이터 비교 자료 · 투자 권유 아님", W - 200, 16, 600), P, NB.H - 60, 16, 600, "#a9a291");
-  if (typeof cMark === "function") cMark(g, NB.W - P, NB.H - 62);
-  return c.cv;
+/* ---------- 시각 자료 (c.y부터) ---------- */
+function nbTiles(c, tiles) { ulTiles(c, tiles); }
+function nbGoldLine(c, s, sub) {
+  var g = c.g, P = NB.PAD, W = NB.W - P * 2, F = ulFit(g, [cPlain(s)], W - 64, 130, 34, 26, 700, 1.4), S = sub ? ulFit(g, [cPlain(sub)], W - 64, 110, 25, 22, 500, 1.42) : null, h = 44 + F.lines.length * F.lh + (S ? S.lines.length * S.lh + 12 : 0) + 14;
+  c.y += 8; cRound(g, P, c.y, W, h, 14, UL.C.goldSoft); var y = c.y + 22 + F.size;
+  F.lines.forEach(function (l) { ulText(g, l, P + 32, y, F.size, 700, NB_INK); y += F.lh; }); if (S) { y += 4; S.lines.forEach(function (l) { cText(g, l, P + 32, y, S.size, 500, NB_C.sub); y += S.lh; }); }
+  c.y += h + 16;
 }
-/* 마무리: 위 종이(질문) + 아래 검정 블록(댓글 유도 · 저장) */
-function nbClose(q, lines, foot) {
-  var c = nbNew(), g = c.g, P = NB.PAD, W = NB.W - P * 2;
-  cText(g, "마지막 장", P, 146, 22, 800, NB_HI);
-  var qs = 56; while (qs < 72 && cWrapCount(g, q, W, qs + 2, 900) <= 3 && cWrapCount(g, q, W, qs + 2, 900) * (qs + 2) * 1.3 < 300) qs += 2;
-  var y = cWrap(g, q, P, 230 + qs, W, qs, 900, NB_INK, qs * 1.3, 3); nbRule(g, y + 20);
-  cText(g, NB_WORD.cta, P, y + 110, 44, 900, NB_HI);
-  var by = y + 160, bh = NB.H - by; g.fillStyle = NB_INK; g.fillRect(0, by, NB.W, bh);
-  var ls = 30; while (ls < 42 && lines.every(function (l) { return cW(g, l, ls + 2, 700) <= W; }) && (lines.length * (ls + 2) * 1.6 + 120) < bh - 200) ls += 2;
-  var ly = by + 70 + Math.max(0, (bh - 220 - lines.length * ls * 1.6) / 2) + ls;
-  lines.forEach(function (l, i) { cText(g, cFit(g, l, W, ls, 700), P, ly + i * ls * 1.6, ls, 700, "#f3efe6"); });
-  cText(g, cFit(g, foot || "매일 아침 전일 정리 · 일요일 한 주 정리 · 월요일 한 주 예상", W, 20, 600), P, ly + lines.length * ls * 1.6 + 10, 20, 600, "#a9a291");
-  cText(g, NB_WORD.save, P, NB.H - 110, 30, 900, NB_C.gold);
-  cText(g, "StockMind 자동 집계 · 야후 파이낸스 종가 · 과거 자료이며 투자 권유 아님", P, NB.H - 60, 16, 600, "#a9a291");
-  if (typeof cMark === "function") cMark(g, NB.W - P, NB.H - 62);
-  return c.cv;
-}
-
-/* ---------- 시각 자료 (밝은 패널 안, c.y부터) ---------- */
-function nbTiles(c, tiles) {
-  var g = c.g, P = NB.PAD, W = NB.W - P * 2, n = tiles.length, tw = W / n, y = c.y + 40;
-  // v11.8 값이 길면 칸 안에 들어가도록 글씨를 줄인다 (칸끼리 겹치지 않게) — 모든 칸이 같은 크기로 · v12.78 칸이 셋 이하면 숫자를 더 크게
-  var vs = n <= 3 ? 76 : 62; tiles.forEach(function (t) { while (vs > 26 && cW(g, String(t.v), vs, 800) > tw - 24) vs -= 2; });
-  tiles.forEach(function (t, i) { var x = P + tw * i + tw / 2; cText(g, t.v, x, y + 70, vs, 800, t.color || NB_C.navy, "center"); cWrap(g, t.l, x, y + 116, tw - 20, 22, 500, NB_C.sub, 30, 2, "center"); });
-  g.strokeStyle = NB_C.line; g.lineWidth = 2; g.beginPath(); g.moveTo(P, y + 196); g.lineTo(P + W, y + 196); g.stroke();
-  c.y = y + 226;
-}
-function nbGoldLine(c, s, sub) { var g = c.g; cText(g, cFit(g, s, NB.W - NB.PAD * 2, 32, 800), NB.W / 2, c.y + 50, 32, 800, NB_C.gold2, "center"); if (sub) cText(g, cFit(g, sub, NB.W - NB.PAD * 2, 22, 500), NB.W / 2, c.y + 92, 22, 500, NB_C.sub, "center"); c.y += 110; }
 function nbCards3(c, cards) {
-  var g = c.g, P = NB.PAD, W = NB.W - P * 2, gap = 24, n = cards.length, cw = (W - gap * (n - 1)) / n, h = 400, y = c.y + 10;
+  var g = c.g, P = NB.PAD, W = NB.W - P * 2, n = cards.length, h = Math.min(210, Math.floor((NB.H - 110 - c.y) / n)), y = c.y;
   cards.forEach(function (k, i) {
-    var x = P + i * (cw + gap); cRound(g, x, y, cw, h, 18, NB_C.box);
-    cText(g, k.year, x + cw / 2, y + 90, 48, 800, k.color || NB_C.navy, "center");
-    cWrap(g, k.name, x + cw / 2, y + 150, cw - 28, 27, 800, NB_C.txt, 34, 2, "center");
-    cWrap(g, k.sub || "", x + cw / 2, y + 236, cw - 28, 21, 500, NB_C.sub, 28, 2, "center");
-    if (k.v) { cText(g, k.v, x + cw / 2, y + 340, 36, 800, k.vc || NB_C.navy, "center"); cText(g, k.vl || "", x + cw / 2, y + 372, 18, 500, NB_C.sub, "center"); }
-  });
-  c.y = y + h + 20;
-}
-function nbBars(c, items) {
-  items = (items || []).filter(function (x) { return x && isFinite(x.v); });   // v9.4: 비정상 값은 빼고 그린다
-  if (!items.length) { c.y += 40; return; }
-  var g = c.g, P = NB.PAD, W = NB.W - P * 2, n = items.length, bw = Math.min(150, (W - 30 * (n - 1)) / n), gap = n > 1 ? (W - bw * n) / (n - 1) : 0;
-  var neg = items.some(function (x) { return x.v < 0; }), mn = Math.min.apply(null, items.map(function (x) { return x.v; }));
-  var top = c.y + 50, H = neg ? 230 : 300, mxAbs = Math.max.apply(null, items.map(function (x) { return Math.abs(x.v); })) || 0.01;
-  var base = neg ? top + H + 20 : top + H + 40, negH = neg ? Math.abs(mn) / mxAbs * H : 0;
-  items.forEach(function (it, i) {
-    var x = P + i * (bw + gap), h = Math.min(H, Math.max(6, Math.abs(it.v) / mxAbs * H)), col = it.color || (it.v >= 0 ? NB_C.navy : NB_C.grey), y = it.v >= 0 ? base - h : base;
-    g.fillStyle = col; g.fillRect(x, y, bw, h);
-    cText(g, it.txt || cPct(it.v), x + bw / 2, it.v >= 0 ? y - 16 : y + h + 34, 28, 800, col, "center");
-    cText(g, it.l, x + bw / 2, it.v >= 0 ? base + 40 : y - 14, 21, 600, NB_C.txt, "center");
-  });
-  g.strokeStyle = NB_C.line; g.lineWidth = 2; g.beginPath(); g.moveTo(P, base); g.lineTo(P + W, base); g.stroke();
-  c.y = base + negH + 70;
-}
-function nbRows(c, rows, leftW) {   // [왼쪽 회색, 가운데 굵게, 오른쪽 값, 색]
-  var g = c.g, P = NB.PAD, W = NB.W - P * 2, h = Math.min(140, Math.floor((NB.H - 110 - c.y) / rows.length)), y = c.y, lw = leftW || 300;   // v11.6 줄이 적으면 키워서 빈 곳 없이
-  rows.forEach(function (r) {
-    cText(g, cFit(g, r[0], lw - 20, 23, 500), P, y + h / 2 + 9, 23, 500, NB_C.sub); cText(g, cFit(g, r[1], W - lw - 170, 29, 800), P + lw, y + h / 2 + 10, 29, 800, NB_C.txt);
-    cText(g, r[2], P + W, y + h / 2 + 10, 32, 800, r[3] || NB_C.navy, "right");
-    g.strokeStyle = NB_C.line; g.lineWidth = 2; g.beginPath(); g.moveTo(P, y + h); g.lineTo(P + W, y + h); g.stroke(); y += h;
+    ulText(g, k.year, P, y + h / 2 + 18, 58, 800, NB_INK); var x = P + 190, vw = k.v ? ulW(g, k.v, 54, 800) : 0, room = W - 190 - vw - 40;
+    var F = ulFit(g, [k.name], room, 84, 34, 26, 700, 1.2), hh = F.lines.length * F.lh + (k.sub ? 36 : 0), ty = y + (h - hh) / 2 + F.size * 0.9; F.lines.forEach(function (l) { ulText(g, l, x, ty, F.size, 700, NB_INK); ty += F.lh; }); if (k.sub) ulTxt(g, k.sub, x, ty + 2, room, 24, 500, NB_C.sub);
+    if (k.v) { ulText(g, k.v, P + W, y + h / 2 + 10, 54, 800, k.vc || NB_INK, "right"); if (k.vl) cText(g, k.vl, P + W, y + h / 2 + 48, 21, 500, NB_C.sub, "right"); }
+    g.fillStyle = NB_C.line; g.fillRect(P, y + h - 2, W, 2); y += h;
   });
   c.y = y;
 }
+function nbBars(c, items, reserve) { ulBars(c, items, { reserve: reserve || 0 }); }
+function nbRows(c, rows, leftW) { ulRows(c, rows); }   // [왼쪽 작은 글, 이름, 값, 색]
 function nbChecks(c, items) {
-  var g = c.g, P = NB.PAD, W = NB.W - P * 2, gap = 24, cw = (W - gap) / 2, h = 180, y = c.y;
-  items.forEach(function (it, i) {
-    var x = P + (i % 2) * (cw + gap), yy = y + Math.floor(i / 2) * (h + gap);
-    cRound(g, x, yy, cw, h, 18, it.ok ? "#e9f1ea" : NB_C.box);
-    cText(g, it.t, x + 28, yy + 58, 27, 700, NB_C.teal); cText(g, cFit(g, it.s, cw - 110, 25, 600), x + 28, yy + 116, 25, 600, NB_C.txt);
-    cText(g, it.ok ? "✓" : "–", x + cw - 34, yy + 104, 42, 800, it.ok ? "#2e7d4f" : NB_C.grey, "right");
-  });
-  c.y = y + 2 * h + gap + 10;
-}
-function nbTable(c, rows) {   // [조건, 구성(2줄 가능), 성격, 색]
-  var g = c.g, P = NB.PAD, W = NB.W - P * 2, h = Math.min(160, Math.floor((NB.H - 110 - c.y) / rows.length)), y = c.y;
-  rows.forEach(function (r) {
-    cWrap(g, r[0], P, y + h / 2 - 2, 270, 21, 500, NB_C.sub, 27, 2);
-    cWrap(g, r[1], P + 300, y + h / 2 - 2, W - 300 - 130, 24, 800, NB_C.txt, 31, 2);
-    cText(g, r[2], P + W, y + h / 2 + 10, 27, 800, r[3] || NB_C.gold2, "right");
-    g.strokeStyle = NB_C.line; g.lineWidth = 2; g.beginPath(); g.moveTo(P, y + h); g.lineTo(P + W, y + h); g.stroke(); y += h;
+  var g = c.g, P = NB.PAD, W = NB.W - P * 2, h = Math.min(170, Math.floor((NB.H - 110 - c.y) / items.length)), y = c.y;
+  items.forEach(function (it) {
+    var cy = y + h / 2, r = 26, x = P + r; g.beginPath(); g.arc(x, cy, r, 0, Math.PI * 2); g.fillStyle = it.ok ? UL.C.ok : UL.C.panel; g.fill();
+    g.strokeStyle = it.ok ? "#ffffff" : NB_C.grey; g.lineWidth = 6; g.lineCap = "round"; g.lineJoin = "round"; g.beginPath(); if (it.ok) { g.moveTo(x - 11, cy + 1); g.lineTo(x - 3, cy + 9); g.lineTo(x + 12, cy - 9); } else { g.moveTo(x - 9, cy); g.lineTo(x + 9, cy); } g.stroke();
+    ulText(g, it.t, P + 80, cy - 8, 36, 800, NB_INK); ulTxt(g, it.s, P + 80, cy + 34, W - 90, 28, 500, NB_C.sub);
+    g.fillStyle = NB_C.line; g.fillRect(P, y + h - 2, W, 2); y += h;
   });
   c.y = y;
 }
-function nbNewsRows(c, items) {   // 뉴스 덱: 제목(굵게) ↔ 숫자
-  var g = c.g, P = NB.PAD, W = NB.W - P * 2, h = Math.min(150, Math.floor((NB.H - 110 - c.y) / items.length)), y = c.y;
+function nbTable(c, rows, reserve) {   // [조건, 구성(2줄 가능), 성격, 색] · reserve: 아래에 비워 둘 높이
+  var g = c.g, P = NB.PAD, W = NB.W - P * 2, h = Math.min(170, Math.floor((NB.H - 110 - (reserve || 0) - c.y) / rows.length)), y = c.y;
+  rows.forEach(function (r) {
+    var now = /← 지금/.test(r[0]), cond = String(r[0]).replace(/\s*← 지금/, ""), tw = ulW(g, r[2], 30, 800); if (now) cRound(g, P - 16, y, W + 32, h - 6, 12, UL.C.goldSoft);
+    var F = ulFit(g, [r[1]], W - tw - 40, 76, 30, 23, 700, 1.28), y0 = y, up = F.lines.length > 1 ? Math.min(16, F.lh * 0.45) : 0; y -= up;
+    ulTxt(g, cond + (now ? " — 지금" : ""), P, y + h / 2 - 22, W - tw - 40, 25, 600, NB_C.sub);
+    F.lines.slice(0, 3).forEach(function (l, i) { ulText(g, l, P, y + h / 2 + 16 + i * F.lh, F.size, 700, NB_INK); }); y = y0;
+    ulText(g, r[2], P + W, y + h / 2 + 11, 30, 800, NB_INK, "right"); if (!now) { g.fillStyle = NB_C.line; g.fillRect(P, y + h - 3, W, 2); } y += h;
+  });
+  c.y = y;
+}
+function nbNewsRows(c, items) {   // 제목(굵게) ↔ 숫자
+  var g = c.g, P = NB.PAD, W = NB.W - P * 2, h = Math.min(190, Math.floor((NB.H - 110 - c.y) / items.length)), y = c.y;
   items.forEach(function (it) {
-    cRound(g, P, y, W, h - 14, 16, NB_C.box);
-    cWrap(g, it.title, P + 24, y + 42, W - 48, 26, 800, NB_C.txt, 33, 2);
-    cText(g, it.left, P + 24, y + h - 38, 22, 600, NB_C.sub);
-    cText(g, it.right, P + W - 24, y + h - 36, 30, 800, it.color || NB_C.navy, "right");
-    y += h;
+    var vw = ulW(g, it.right, 42, 800), F = ulFit(g, [it.title], W - vw - 44, h - 62, 33, 25, 700, 1.3), hh = F.lines.length * F.lh + 34, ty = y + (h - hh) / 2 + F.size * 0.9;
+    F.lines.forEach(function (l) { ulText(g, l, P, ty, F.size, 700, NB_INK); ty += F.lh; }); ulTxt(g, it.left, P, ty + 4, W - vw - 44, 23, 500, NB_C.sub);
+    ulText(g, it.right, P + W, y + h / 2 + 14, 42, 800, it.color || NB_INK, "right"); g.fillStyle = NB_C.line; g.fillRect(P, y + h - 2, W, 2); y += h;
   });
   c.y = y;
 }
@@ -349,7 +234,7 @@ function nbSceneDeck(id) {
   c = nbNew(); pg++; n++;
   var chk = [{ t: "장기금리", s: tlt && tlt.m1 >= 0.03 ? "하락 전환 (TLT 1개월 " + cPct(tlt.m1) + ")" : tlt && tlt.m1 <= -0.03 ? "상승 중 (TLT " + cPct(tlt.m1) + ")" : "횡보 (TLT " + cPct(tlt && tlt.m1) + ")", ok: !!(tlt && tlt.m1 >= 0.03) },
     { t: "공포지수", s: vix ? (vix.last < 20 ? "평온 (" + vix.last.toFixed(0) + ")" : vix.last < 25 ? "불안 (" + vix.last.toFixed(0) + ")" : "공포 (" + vix.last.toFixed(0) + ")") : "-", ok: !!(vix && vix.last < 20) },
-    { t: "S&P500 추세", s: spy ? (spy.above20 ? "20일선 위" : "20일선 아래") + " · 고점比 " + cPct(spy.vsHi, 0) : "-", ok: !!(spy && spy.above20) },
+    { t: "S&P500 추세", s: spy ? (spy.above20 ? "20일선 위" : "20일선 아래") + " · 고점 대비 " + cPct(spy.vsHi, 0) : "-", ok: !!(spy && spy.above20) },
     { t: "달러", s: krw ? (Math.abs(krw.m1) < 0.02 ? "안정 (1개월 " + cPct(krw.m1) + ")" : krw.m1 > 0 ? "강세 (1개월 " + cPct(krw.m1) + ")" : "약세 (1개월 " + cPct(krw.m1) + ")") : "-", ok: !!(krw && Math.abs(krw.m1) < 0.02) }];
   var okN = chk.filter(function (x) { return x.ok; }).length;
   nbTop(c, n, ["하나가 아니라,", "네 개를 같이 봐야 한다.", "", "장기금리 · 공포지수 · 추세 · 달러", "[[지금은 " + okN + " / 4]]"], pg, total);
@@ -462,7 +347,7 @@ function nbDcaDeck() {
   var spy = nbStat("SPY"), ks = nbStat("069500.KS") || nbStat("^KS11");
   nbTop(c, n, ["적립식의 핵심은", "싸게 사는 기술이 아니라 [[멈추지 않는 것]].", "", "내려가 있으면 더 많이, 올라 있으면 덜 사게 돼 평균이 맞춰진다."], pg, total);
   nbBody(c, "지금 위치 — 이번 달 적립하는 분들께", "52주 고점 대비 · 20일선 · 한 달 등락");
-  nbRows(c, [["SPY", "S&P500 ETF"], ["QQQ", "나스닥100 ETF"], ["360750.KS", "TIGER 미국S&P500"], ["069500.KS", "KODEX 200"], ["GLD", "금 ETF"], ["BTC-USD", "비트코인"]].map(function (a) { var s = nbStat(a[0]); return s ? [(s.above20 ? "20일선 위" : "20일선 아래") + " · 한 달 " + cPct(s.m1, 0), a[1], s.vsHi != null ? "고점比 " + cPct(s.vsHi, 0) : "-", s.vsHi != null && s.vsHi <= -0.1 ? NB_C.down : NB_C.navy] : null; }).filter(Boolean), 300);
+  nbRows(c, [["SPY", "S&P500 ETF"], ["QQQ", "나스닥100 ETF"], ["360750.KS", "TIGER 미국S&P500"], ["069500.KS", "KODEX 200"], ["GLD", "금 ETF"], ["BTC-USD", "비트코인"]].map(function (a) { var s = nbStat(a[0]); return s ? [(s.above20 ? "20일선 위" : "20일선 아래") + " · 한 달 " + cPct(s.m1, 0), a[1], s.vsHi != null ? "고점 대비 " + cPct(s.vsHi, 0) : "-", s.vsHi != null && s.vsHi <= -0.1 ? NB_C.down : NB_C.navy] : null; }).filter(Boolean), 300);
   nbFoot(c); out.push({ name: "지금위치", cv: c.cv });
   if (dp.length) { var st3 = dpDraw(out, dp, n, pg, total); n = st3.n; pg = st3.pg; }
   pg++; out.push({ name: "마무리", cv: nbClose("여러분은 매달 어떤 걸 사고 계세요?", ["적립일을 정했다면 그대로.", "시장이 무서운 날일수록 규칙이 지켜 줘요."]) });
@@ -484,7 +369,7 @@ function nbNewsDeck() {
     var lead = chunk[0];
     nbTop(c, n, ["\"" + lead.title + "\"", "", "실제로는 [[" + nbName(lead.sym) + " " + cPct(lead.s.ret1) + "]] — 평소 하루 변동의 " + (lead.s.sd > 0 ? (Math.abs(lead.s.ret1) / lead.s.sd).toFixed(1) : "-") + "배."], pg, total);
     nbBody(c, "기사 제목 ↔ 그 자산의 전일 등락", "오른쪽 숫자는 전일 종가 등락 · 아래 회색은 고점 대비·20일선");
-    nbNewsRows(c, chunk.map(function (x) { return { title: x.title, left: nbName(x.sym) + " · " + (x.press || "") + " · 고점比 " + cPct(x.s.vsHi, 0) + " · " + (x.s.above20 ? "20일선 위" : "20일선 아래"), right: cPct(x.s.ret1), color: cCol(x.s.ret1) }; }));
+    nbNewsRows(c, chunk.map(function (x) { return { title: x.title, left: nbName(x.sym) + " · " + (x.press || "") + " · 고점 대비 " + cPct(x.s.vsHi, 0) + " · " + (x.s.above20 ? "20일선 위" : "20일선 아래"), right: cPct(x.s.ret1), color: cCol(x.s.ret1) }; }));
     nbFoot(c, "출처: 네이버 뉴스 검색(각 언론사) · 숫자는 야후 파이낸스 종가 · 투자 권유 아님"); out.push({ name: "기사vs숫자" + (n), cv: c.cv });
   }
   c = nbNew(); pg++; n++;
@@ -532,7 +417,7 @@ function nbTodayDeck() {
     var nm = briefName(lead2), isUp = lead2.ret1 >= 0;
     nbTop(c, n, nbPick([["오늘 " + (isUp ? "가장 많이 오른" : "가장 많이 내린") + " 종목은", "[[" + nm + " " + cPct(lead2.ret1) + "]].", "", "하루 숫자보다 [[어디서 왔는지]]를 본다 — 1주·1달·3달."], ["[[" + nm + "]] " + cPct(lead2.ret1) + ".", "", "고점 대비 " + cPct(lead2.vsHi, 0) + ", 20일선 " + (lead2.above20 ? "위" : "아래") + ".", (isUp ? "오른 날엔 '얼마나 올라와 있나'" : "내린 날엔 '얼마나 내려와 있나'") + "부터."]], seed + 1), pg, total);
     nbBody(c, nm + " — 하루가 아니라 흐름으로", (moverQuiet ? "핵심 이슈의 급등락 다음으로 컸던 종목 · " : "") + "오늘 · 1주 · 1달 · 3달 등락 · 지금 " + cPrice(lead2.sym, lead2.last));
-    nbBars(c, [{ l: "오늘", v: lead2.ret1, color: cCol(lead2.ret1) }, { l: "1주", v: lead2.ret5 || 0, color: NB_C.navy }, { l: "1달", v: lead2.m1, color: NB_C.navy }, { l: "3달", v: lead2.m3, color: NB_C.teal }, { l: "52주 고점比", v: lead2.vsHi || 0, color: NB_C.grey }]);
+    nbBars(c, [{ l: "오늘", v: lead2.ret1, color: cCol(lead2.ret1) }, { l: "1주", v: lead2.ret5 || 0, color: NB_C.navy }, { l: "1달", v: lead2.m1, color: NB_C.navy }, { l: "3달", v: lead2.m3, color: NB_C.teal }, { l: "52주 고점 대비", v: lead2.vsHi || 0, color: NB_C.grey }]);
     nbFoot(c, "종가 기준 · 특정 종목 언급은 사실 전달이며 추천 아님");
   } });
   /* 3. 시장 온도 — 오른 종목 비율 vs 지수 (타일 2 + 골드라인) */
@@ -624,7 +509,7 @@ function nbTodayDeck() {
       var big = items.slice().sort(function (a, b) { return Math.abs(b.s.ret1) - Math.abs(a.s.ret1); })[0];
       nbTop(c, n, nbPick([["오늘 아침 기사 " + items.length + "개의 자산 중", "숫자가 가장 컸던 건 [[" + nbName(big.sym) + " " + cPct(big.s.ret1) + "]].", "", "기사는 이유를 말하고, 숫자는 크기를 말한다."], ["\"" + (items[0].title.length > 24 ? items[0].title.slice(0, 23) + "…" : items[0].title) + "\"", "", "실제 숫자: [[" + nbName(items[0].sym) + " " + cPct(items[0].s.ret1) + "]]. 제목의 크기와 숫자의 크기는 다를 때가 많다."]], seed + 6), pg, total);
       nbBody(c, "기사 제목 ↔ 그 자산의 전일 등락", "오른쪽은 전일 종가 등락 · 아래는 고점 대비·20일선");
-      nbNewsRows(c, items.map(function (x) { return { title: x.title, left: nbName(x.sym) + " · " + (x.press || "") + " · 고점比 " + cPct(x.s.vsHi, 0) + " · " + (x.s.above20 ? "20일선 위" : "20일선 아래"), right: cPct(x.s.ret1), color: cCol(x.s.ret1) }; }));
+      nbNewsRows(c, items.map(function (x) { return { title: x.title, left: nbName(x.sym) + " · " + (x.press || "") + " · 고점 대비 " + cPct(x.s.vsHi, 0) + " · " + (x.s.above20 ? "20일선 위" : "20일선 아래"), right: cPct(x.s.ret1), color: cCol(x.s.ret1) }; }));
       nbFoot(c, "출처: 네이버 뉴스 검색(각 언론사) · 숫자는 야후 파이낸스 종가 · 투자 권유 아님");
     } });
   }
@@ -651,7 +536,7 @@ function nbTodayDeck() {
     var cheap = list.filter(function (x) { return x.s.vsHi != null && x.s.vsHi <= -0.1; }).length;
     nbTop(c, n, nbPick([["이번 주 적립하는 분들께.", "", "대표 ETF " + list.length + "개 중 [[" + cheap + "개]]가 고점보다 10% 넘게 싸다. 싸면 같은 돈으로 더 많이 사게 된다 — 그게 적립식이다."], ["적립일이 정해져 있다면", "오늘 숫자는 [[참고만]].", "", "내려가 있으면 더 많이, 올라 있으면 덜 사게 돼 평균이 맞춰진다."]], seed + 8), pg, total);
     nbBody(c, "대표 ETF의 지금 위치", "52주 고점 대비 · 20일선 · 한 달 등락");
-    nbTable(c, list.map(function (x) { return [x.name, "고점比 " + cPct(x.s.vsHi, 0) + " · " + (x.s.above20 ? "20일선 위" : "20일선 아래") + " · 한 달 " + cPct(x.s.m1, 0), cPrice(x.name.indexOf("TIGER") >= 0 || x.name.indexOf("KODEX") >= 0 ? "069500.KS" : "SPY", x.s.last), x.s.vsHi != null && x.s.vsHi <= -0.1 ? NB_C.down : NB_C.navy]; }));
+    nbTable(c, list.map(function (x) { return [x.name, "고점 대비 " + cPct(x.s.vsHi, 0) + " · " + (x.s.above20 ? "20일선 위" : "20일선 아래") + " · 한 달 " + cPct(x.s.m1, 0), cPrice(x.name.indexOf("TIGER") >= 0 || x.name.indexOf("KODEX") >= 0 ? "069500.KS" : "SPY", x.s.last), x.s.vsHi != null && x.s.vsHi <= -0.1 ? NB_C.down : NB_C.navy]; }));
     nbFoot(c);
   } });
   // 고르기: 점수 순 상위 6 (같은 성격 중복 방지는 키가 다르므로 자동) — 요일별로 하나는 고정 변주
@@ -681,7 +566,7 @@ function storyCaption(key) {
   } else if (kind === "drawdown") {
     var rows = chState.mdd.filter(function (x) { return !x.err; }).sort(function (a, b) { return a.cur - b.cur; });
     lines.push("지금 고점 대비 얼마나 빠졌을까요? 과거엔 몇 번, 얼마 만에 회복했을까요?"); lines.push("");
-    rows.slice(0, 5).forEach(function (x) { lines.push("· " + x.name + " 고점比 " + cPct(x.cur, 0) + " · -10%↑ 하락 " + x.eps + "번 · 최악 " + cPct(x.worst, 0) + (x.medRec != null ? " · 보통 " + Math.round(x.medRec / 30) + "개월 만에 회복" : "")); });
+    rows.slice(0, 5).forEach(function (x) { lines.push("· " + x.name + " 고점 대비 " + cPct(x.cur, 0) + " · -10%↑ 하락 " + x.eps + "번 · 최악 " + cPct(x.worst, 0) + (x.medRec != null ? " · 보통 " + Math.round(x.medRec / 30) + "개월 만에 회복" : "")); });
     lines.push(""); lines.push("하락장에서 어려운 건 '얼마나'가 아니라 '언제까지'예요. 내가 견딜 수 있는 낙폭이 곧 내 주식 비중의 상한이에요."); tags = tags.concat(["하락장", "MDD", "멘탈관리"]);
   } else if (kind === "dca") {
     var ya = cYearAgo("all"), d = cDca("all");

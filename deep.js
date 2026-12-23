@@ -107,8 +107,8 @@ function dpProposal(st) {   // 데이터 기준 제안 (명시적) — 승률·�
   var top = A.slice(0, 3), bot = A[A.length - 1];
   var strong = top.filter(function (a) { return a.w12 >= 0.65 && a.m12 >= 0.05; });
   var line1 = strong.length ? "1년 승률 상위: " + strong.map(function (a) { return a.name + " " + Math.round(a.w12 * 100) + "%"; }).join(" · ") : "어느 자산도 1년 승률 65%를 넘지 못했다";
-  var line2 = bot.w12 < 0.5 ? bot.name + "은 " + Math.round((1 - bot.w12) * 100) + "%의 사례에서 1년 뒤 마이너스였다" : "꼴찌 " + bot.name + "조차 승률 " + Math.round(bot.w12 * 100) + "% — 전체적으로 나쁘지 않은 자리였다";
-  var tilt = strong.length ? "신규 자금은 " + strong.slice(0, 2).map(function (a) { return DP_TRADE[a.sym] || a.name; }).join(", ") + " 쪽으로, " + (bot.w12 < 0.5 ? bot.name + "은 추가 매수를 미루는 편이" : "비중은 유지하는 편이") + " 데이터와 맞는다" : "데이터는 '한쪽으로 기울이지 말라'고 말한다 — 균형 구성 유지가 맞는다";
+  var line2 = bot.w12 < 0.5 ? nbJosa(bot.name, "은/는") + " " + Math.round((1 - bot.w12) * 100) + "%의 사례에서 1년 뒤 마이너스였다" : "꼴찌 " + bot.name + "조차 승률 " + Math.round(bot.w12 * 100) + "% — 전체적으로 나쁘지 않은 자리였다";
+  var tilt = strong.length ? "신규 자금은 " + strong.slice(0, 2).map(function (a) { return DP_TRADE[a.sym] || a.name; }).join(", ") + " 쪽으로, " + (bot.w12 < 0.5 ? nbJosa(bot.name, "은/는") + " 추가 매수를 미루는 편이" : "비중은 유지하는 편이") + " 데이터와 맞는다" : "데이터는 '한쪽으로 기울이지 말라'고 말한다 — 균형 구성 유지가 맞는다";
   return { line1: line1, line2: line2, tilt: tilt, strong: strong, bot: bot };
 }
 
@@ -141,7 +141,7 @@ function dpScenePlan(id) {
     if (pr) out.push({ name: "데이터제안", draw: function (c, n, pg, total) {
       nbTop(c, n, ["데이터가 말하는 제안:", "[[" + (pr.strong.length ? pr.strong.slice(0, 2).map(function (a) { return a.name; }).join(" · ") : "균형 유지") + "]]", "", pr.tilt], pg, total);
       nbBody(c, "이 국면에서 데이터와 맞는 선택", "승률 65% 이상 + 중앙값 +5% 이상인 자산만 '강했다'로 분류 · 최악 사례도 같이 본다");
-      nbTable(c, A.slice(0, 4).map(function (a) { return [a.name + " · " + st.n + "번", "1년 승률 " + Math.round(a.w12 * 100) + "% · 중앙값 " + dpPct(a.m12) + " · 최악 " + dpPct(a.worst12) + " · 최고 " + dpPct(a.best12), dpVerdict(a), a.w12 >= 0.65 ? NB_C.up : a.w12 < 0.5 ? NB_C.down : NB_C.gold2]; }));
+      nbTable(c, A.slice(0, 4).map(function (a) { return [a.name + " · " + st.n + "번", "1년 승률 " + Math.round(a.w12 * 100) + "% · 중앙값 " + dpPct(a.m12) + " · 최악 " + dpPct(a.worst12) + " · 최고 " + dpPct(a.best12), dpVerdict(a), a.w12 >= 0.65 ? NB_C.up : a.w12 < 0.5 ? NB_C.down : NB_C.gold2]; }), 210);
       nbGoldLine(c, pr.line1, pr.line2);
       nbFoot(c, "데이터 기준 제안 · 1위도 최악 사례 " + dpPct(best.worst12) + "가 있었다 · 투자 판단과 책임은 본인에게");
     } });
@@ -151,8 +151,8 @@ function dpScenePlan(id) {
     var L = nr.list, up = L.filter(function (x) { return x.spy12 != null && x.spy12 > 0; }).length, m = dpMed(L.map(function (x) { return x.spy12; }).filter(function (x) { return x != null; }));
     out.push({ name: "닮은날", draw: function (c, n, pg, total) {
       nbTop(c, n, ["지금과 가장 닮은 날 [[" + L.length + "개]]를 찾았다.", "그 뒤 1년, S&P500은 " + up + "번 올랐고 중앙값 [[" + dpPct(m) + "]].", "", "낙폭·한 달 추세·금리·VIX·유가·달러 여섯 가지가 가장 비슷했던 날들."], pg, total);
-      nbBody(c, "지금과 닮은 과거 — 특징 거리 상위 " + L.length, "고점比 " + dpPct(nr.now.dd) + " · VIX " + (nr.now.vix != null ? nr.now.vix.toFixed(0) : "-") + " · 장기채 1개월 " + dpPct(nr.now.tlt1) + " · 달러 1개월 " + dpPct(nr.now.krw1) + " 와 가까운 순");
-      nbTable(c, L.map(function (x) { var parts = [["S&P500", x.spy12], ["나스닥", x.qqq12], ["금", x.gld12], ["장기채", x.tlt12]].filter(function (q) { return q[1] != null; }).map(function (q) { return q[0] + " " + dpPct(q[1]); }); return [x.date + " · VIX " + (x.vix != null ? x.vix.toFixed(0) : "-"), "고점比 " + dpPct(x.dd) + " → 1년 뒤 " + parts.join(" · "), dpPct(x.spy12), x.spy12 > 0 ? NB_C.up : NB_C.down]; }));
+      nbBody(c, "지금과 닮은 과거 — 특징 거리 상위 " + L.length, "고점 대비 " + dpPct(nr.now.dd) + " · VIX " + (nr.now.vix != null ? nr.now.vix.toFixed(0) : "-") + " · 장기채 1개월 " + dpPct(nr.now.tlt1) + " · 달러 1개월 " + dpPct(nr.now.krw1) + " 와 가까운 순");
+      nbTable(c, L.map(function (x) { var parts = [["S&P500", x.spy12], ["나스닥", x.qqq12], ["금", x.gld12], ["장기채", x.tlt12]].filter(function (q) { return q[1] != null; }).map(function (q) { return q[0] + " " + dpPct(q[1]); }); return [x.date + " · VIX " + (x.vix != null ? x.vix.toFixed(0) : "-"), "고점 대비 " + dpPct(x.dd) + " → 1년 뒤 " + parts.join(" · "), dpPct(x.spy12), x.spy12 > 0 ? NB_C.up : NB_C.down]; }));
       nbFoot(c, "닮았다 ≠ 같다 · 과거 사례 " + L.length + "개는 통계로 보기엔 적은 수");
     } });
   }
@@ -174,7 +174,7 @@ function dpDrawdownPlan() {
     out.push({ name: "한번에vs나눠", draw: function (c, n, pg, total) {
       nbTop(c, n, ["이 자리에서 [[한 번에]] 샀다면 1년 뒤 " + dpPct(L.lump) + ",", "[[3번 나눠]] 샀다면 " + dpPct(L.split) + ".", "", better ? "나눠 사는 쪽이 중앙값도, 최악(" + dpPct(L.splitWorst) + " vs " + dpPct(L.lumpWorst) + ")도 나았다." : "한 번에 사는 쪽이 중앙값은 높았지만 최악은 " + dpPct(L.lumpWorst) + "로 더 깊었다."], pg, total);
       nbBody(c, "한 번에 vs 3번 나눠 (0·1·2개월) — 1년 뒤 중앙값", L.name + " 기준 · 같은 날 시작 · 나눠 사기는 3분의 1씩 · 괄호는 최악의 사례");
-      nbBars(c, two.map(function (x) { return [{ l: x.name + " 한 번에", v: x.lump, color: NB_C.grey, txt: dpPct(x.lump) + " (" + dpPct(x.lumpWorst) + ")" }, { l: x.name + " 나눠", v: x.split, color: x.split >= x.lump ? NB_C.up : NB_C.navy, txt: dpPct(x.split) + " (" + dpPct(x.splitWorst) + ")" }]; }).reduce(function (a, b) { return a.concat(b); }, []));
+      nbBars(c, two.map(function (x) { return [{ l: x.name + " 한 번에", v: x.lump, color: NB_C.grey, txt: dpPct(x.lump) + " (" + dpPct(x.lumpWorst) + ")" }, { l: x.name + " 나눠", v: x.split, color: x.split >= x.lump ? NB_C.up : NB_C.navy, txt: dpPct(x.split) + " (" + dpPct(x.splitWorst) + ")" }]; }).reduce(function (a, b) { return a.concat(b); }, []), 190);
       nbGoldLine(c, better ? "제안: 지금 자리에선 3회 분할이 데이터와 맞는다" : "제안: 더 빠질 여지를 두고도 한 번에 사는 쪽이 유리했다", "낙폭이 깊어질수록 '나눠'의 이점이 커지고, 반등이 빠를수록 '한 번에'가 유리했다");
       nbFoot(c, "데이터 기준 제안 · 수수료·세금 제외 · 투자 판단과 책임은 본인에게");
     } });
@@ -197,7 +197,7 @@ function dpDcaPlan() {
     out.push({ name: "정액vs2배", draw: function (c, n, pg, total) {
       nbTop(c, n, ["200일선 아래일 땐 [[2배]]로 샀다면,", "10년 뒤 " + bb.flat.toFixed(2) + "배 → [[" + bb.boost.toFixed(2) + "배]].", "", gain > 0.05 ? "싼 구간에 더 넣는 규칙 하나가 결과를 바꿨다." : gain > 0 ? "차이는 작았다 — 규칙보다 꾸준함이 컸다." : "오히려 손해였다 — 하락이 길면 2배 적립이 더 깊이 들어간다."], pg, total);
       nbBody(c, "정액 적립 vs 200일선 아래 2배 적립 — 10년 중앙값", bb.name + " 기준 · 시작 시점 " + bb.n + "가지의 중앙값 · 넣은 돈 대비 배수 · 괄호는 최악 시작 시점");
-      nbBars(c, B.slice(0, 2).map(function (x) { return [{ l: x.name + " 정액", v: x.flat - 1, color: NB_C.grey, txt: x.flat.toFixed(1) + "배 (" + x.flatWorst.toFixed(1) + ")" }, { l: x.name + " 2배 규칙", v: x.boost - 1, color: x.boost >= x.flat ? NB_C.up : NB_C.navy, txt: x.boost.toFixed(1) + "배 (" + x.boostWorst.toFixed(1) + ")" }]; }).reduce(function (a, b) { return a.concat(b); }, []));
+      nbBars(c, B.slice(0, 2).map(function (x) { return [{ l: x.name + " 정액", v: x.flat - 1, color: NB_C.grey, txt: x.flat.toFixed(1) + "배 (" + x.flatWorst.toFixed(1) + ")" }, { l: x.name + " 2배 규칙", v: x.boost - 1, color: x.boost >= x.flat ? NB_C.up : NB_C.navy, txt: x.boost.toFixed(1) + "배 (" + x.boostWorst.toFixed(1) + ")" }]; }).reduce(function (a, b) { return a.concat(b); }, []), 190);
       nbGoldLine(c, gain > 0 ? "제안: 200일선 아래 달엔 적립액을 늘리는 규칙을 둘 만하다" : "제안: 규칙을 복잡하게 하지 말고 정액을 지키는 편이 낫다", "막대는 '넣은 돈 대비 수익'(배수-1) · 규칙은 미리 정해 두고 기계적으로");
       nbFoot(c, "데이터 기준 제안 · 수수료·세금·환율 제외 · 투자 판단과 책임은 본인에게");
     } });

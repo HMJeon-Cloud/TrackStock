@@ -5,6 +5,7 @@
 //   쓰는 법: SLOT=morning|coin|close  FORCE=1(오늘 이미 끝났어도 다시)  node robot.mjs
 import { chromium } from "playwright-core";
 import { pathToFileURL } from "node:url";
+import { readFileSync, appendFileSync } from "node:fs"; import { createHash } from "node:crypto";
 const SITE = (process.env.SITE_URL || "https://track-stock-tau.vercel.app").replace(/\/$/, ""), SECRET = process.env.CRON_SECRET || "", FORCE = /^(1|true)$/.test(process.env.FORCE || "");
 const kst = () => new Date(Date.now() + 9 * 3600e3), say = (t) => console.log(kst().toISOString().slice(11, 19) + "  " + t), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /* 예약 실행은 늦게 시작할 수 있어 '지금 시각'이 아니라 어떤 예약이 불렀는지로 정한다 */
@@ -25,9 +26,18 @@ async function collect() {
   try { const r = await call("/api/cron-snapshot" + (SLOT === "close" ? "?universe=kr&disc=0" : SLOT === "coin" ? "?universe=0" : ""), null, 310000); say("시세 수집 " + (r.s === 200 ? "끝 — 새로 받은 종목 " + ((r.j && (r.j.recentOk ?? (r.j.log && r.j.log.recentOk))) ?? "?") : "응답 " + r.s)); }
   catch (e) { say("시세 수집 응답이 늦어요(" + e.name + ") — 서버에서 계속 도는 중일 수 있어 1분 기다린 뒤 이어 감"); await sleep(60000); }
 }
+/* 올린 파일 점검: scripts/files.json(버전마다 만든 파일 목록과 지문)과 저장소를 견준다. 웹에서 손으로 올리다 일부가 빠지면 여기서 이름을 바로 알려 준다 */
+function checkFiles() {
+  const root = process.env.APP_ROOT; if (!root) return null; let M; try { M = JSON.parse(readFileSync(root + "/scripts/files.json", "utf8")); } catch (e) { return null; }
+  const gone = [], old = []; for (const f of Object.keys(M.files)) { let t; try { t = readFileSync(root + "/" + f); } catch (e) { gone.push(f); continue; } if (createHash("sha1").update(t.toString("utf8").replace(/\r\n/g, "\n")).digest("hex").slice(0, 10) !== M.files[f]) old.push(f); }
+  return { v: M.v, gone, old };
+}
+const sum = (t) => { if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, t + "\n"); };
 async function main() {
   if (!SECRET) { say("CRON_SECRET 비밀값이 없어요 — 저장소 Settings > Secrets and variables > Actions 를 확인하세요"); process.exit(1); }
   say("시작: " + SLOT + " · " + SITE);
+  const F = checkFiles(); if (F && F.old.length) { say("v" + F.v + "과 내용이 다른 파일 " + F.old.length + "개: " + F.old.join(", ")); sum("> [!WARNING]\n> v" + F.v + "과 내용이 다른 파일이 있어요 — 예전 파일이 남아 있을 수 있어요: " + F.old.join(", ") + "\n"); }
+  if (F && F.gone.length) { const m = "저장소에 올라가지 않은 파일이 있어요 — " + F.gone.join(", ") + ". GitHub에 올린 뒤 다시 실행해 주세요"; sum("### 멈춤\n" + m); await fail(new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10), m); return; }
   let H = null; for (let i = 0; i < 3 && !H; i++) { try { const r = await auto({ hello: 1 }); if (r.j && r.j.ok) H = r.j; else if (r.s === 401) { say("서버가 거절했어요(401) — GitHub의 CRON_SECRET이 Vercel의 값과 다르거나, v17.00이 아직 배포되지 않았어요"); process.exit(1); } else say("인사 응답 " + r.s + " " + ((r.j && r.j.reason) || "")); } catch (e) { say("서버 연결 실패: " + e.message); } if (!H) await sleep(15000); }
   if (!H) { say("서버에 연결하지 못했어요"); process.exit(1); }
   if (H.owner) console.log("::add-mask::" + H.owner);
@@ -47,12 +57,13 @@ async function main() {
     say("앱을 열었어요 (v" + (await p.evaluate(() => (typeof SM_VER !== "undefined" ? SM_VER : "?"))) + ")");
     const runSlot = async (slot, force) => {
       await p.evaluate(([s, f, q]) => { window.__at = null; atRun(s, { robot: true, force: f, fast: q }).then((r) => { window.__at = r || { stop: "이미 실행 중" }; }, (e) => { window.__at = { stop: e.message }; }); }, [slot, force, !!process.env.ROBOT_FAST]);
-      const t0 = Date.now(), seen = {};
+      const t0 = Date.now(), seen = {}; let last = [];
       while (Date.now() - t0 < 150 * 60000) {
         await sleep(process.env.ROBOT_FAST ? 700 : 4000);
         const s = await p.evaluate(() => ({ done: window.__at, steps: AT.run ? AT.run.steps.map((x) => ({ k: x.k, t: x.t, st: x.st, msg: x.msg, ms: x.ms })) : null }));
         ((s.done && s.done.steps) || s.steps || []).forEach((x) => { if (x.st !== "run" && !seen[x.k]) { seen[x.k] = 1; say({ ok: "[됨]    ", warn: "[확인]  ", bad: "[실패]  ", skip: "[건너뜀]" }[x.st] + " " + x.t + " — " + x.msg); } });
-        if (s.done) return s.done;
+        if (s.steps && s.steps.length) last = s.steps;
+        if (s.done) return s.done.steps ? s.done : Object.assign({ steps: last, decks: [] }, s.done);   // 도중에 끊겨도 어디까지 했는지는 남긴다
       }
       return null;
     };
@@ -62,7 +73,7 @@ async function main() {
     if (R.stop) { say("중단: " + R.stop); process.exitCode = 1; }
     const bad = (R.steps || []).filter((x) => x.st === "bad").length, n = (R.decks || []).reduce((a, d) => a + d.n, 0);
     say("끝 — 카드 " + (R.decks || []).length + "묶음 " + n + "장 · 실패 " + bad + "단계" + (R.saved ? "" : " · 마지막 기록 저장 실패"));
-    if (process.env.GITHUB_STEP_SUMMARY) { const fs = await import("fs"); fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, "## " + SLOT + "\n\n" + (R.head ? "> " + R.head + "\n\n" : "") + "| 단계 | 결과 | 내용 |\n|---|---|---|\n" + (R.steps || []).map((x) => "| " + x.t + " | " + ({ ok: "됨", warn: "확인", bad: "실패", skip: "건너뜀" }[x.st] || x.st) + " | " + String(x.msg).replace(/\|/g, "/").replace(/\n/g, " ") + " |").join("\n") + "\n"); }
+    if (process.env.GITHUB_STEP_SUMMARY) { const fs = await import("fs"); fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, "## " + ({ morning: "아침 작업", coin: "코인 작업", close: "국내 마감 작업" }[SLOT] || SLOT) + "\n\n" + (R.stop ? "### 멈춘 이유\n" + R.stop + "\n\n" : "") + (R.head ? "> " + R.head + "\n\n" : "") + "| 단계 | 결과 | 내용 |\n|---|---|---|\n" + (R.steps || []).map((x) => "| " + x.t + " | " + ({ ok: "됨", warn: "확인", bad: "실패", skip: "건너뜀" }[x.st] || x.st) + " | " + String(x.msg).replace(/\|/g, "/").replace(/\n/g, " ") + " |").join("\n") + "\n"); }
     if (W && W.ok) { await W.stop(40 * 60000); const q = W.SUB.use; if (q && q.five) say("구독 사용량 — 5시간 " + Math.round(q.five.u * 100) + "%" + (q.week ? " · 주간 " + Math.round(q.week.u * 100) + "%" : "")); W = null; }   // 뒤에서 도는 실적 · 구루까지 마친다
   } finally { await browser.close(); if (W && W.ok) await W.stop(0).catch(() => {}); }
 }

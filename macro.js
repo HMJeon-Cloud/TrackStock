@@ -1,6 +1,6 @@
 /* ============================================================
    매크로 (v11.4) — 관심 탭 '매크로'
-   ① 지금 숫자: 원/달러 환율 · 한국 기준금리 · 미국 기준금리 · 한미 금리차 · 미 10년 금리 · 미 M2 전년比
+   ① 지금 숫자: 원/달러 환율 · 한국 기준금리 · 미국 기준금리 · 한미 금리차 · 미 10년 금리 · 미 M2 전년 대비
    ② 조건별 과거: '환율 1,400원 돌파' 같은 조건이 처음 나온 날 → 다음 거래일에 샀다면 3개월·6개월·1년 뒤
       코스피 · S&P500(달러) · S&P500(원화 환산) · 환율 — 사례별 숫자 + 중앙값 · 오른 횟수 · 평소(아무 날)와 비교
    ③ 카드(운영자): 연구노트(HISTORY) 덱과 같은 틀 — 표지 · 지금 숫자 · 과거 사례 · 기간별 · 자산별 · 조건표 · 읽는 법 · 마무리 + 업로드 글
@@ -24,8 +24,8 @@ var MAC_COND = [
   { id: "fedHike", icon: "🇺🇸", tag: "미국 기준금리 인상 시작", short: "연준 인상 시작", s: "fed", type: "turn", dir: 1, gap: 365, mean: "연준의 첫 인상. 달러 금리가 오르면 신흥국 돈이 빠질 수 있어요." },
   { id: "us10y45", icon: "🏦", tag: "미 10년 금리 4.5% 돌파", short: "미 10년물 4.5%", s: "us10y", type: "lv", lv: 4.5, dir: 1, gap: 365, mean: "주식의 '경쟁 상대'인 안전한 채권 이자가 높아진 때예요." },
   { id: "inv", icon: "🔁", tag: "한미 금리 역전 (미국 > 한국)", short: "한미 금리 역전", s: "gap", type: "gap", gap: 365, mean: "미국 기준금리가 한국보다 높아진 때 — 원화 약세 압력으로 자주 이야기돼요." },
-  { id: "m2neg", icon: "💧", tag: "미 M2 전년比 감소", short: "M2 감소", s: "m2", type: "yoy", th: 0, dir: -1, gap: 365, mean: "시중에 풀린 돈(M2)이 1년 전보다 줄어든 때. 아주 드물어요." },
-  { id: "m2hot", icon: "💧", tag: "미 M2 전년比 +10% 이상", short: "M2 급증", s: "m2", type: "yoy", th: 0.1, dir: 1, gap: 365, mean: "돈이 크게 풀린 때(위기 대응 등). 자산 가격이 같이 오르는 경우가 많았어요." },
+  { id: "m2neg", icon: "💧", tag: "미 M2 전년 대비 감소", short: "M2 감소", s: "m2", type: "yoy", th: 0, dir: -1, gap: 365, mean: "시중에 풀린 돈(M2)이 1년 전보다 줄어든 때. 아주 드물어요." },
+  { id: "m2hot", icon: "💧", tag: "미 M2 전년 대비 +10% 이상", short: "M2 급증", s: "m2", type: "yoy", th: 0.1, dir: 1, gap: 365, mean: "돈이 크게 풀린 때(위기 대응 등). 자산 가격이 같이 오르는 경우가 많았어요." },
   /* v15.00 매크로 전문가의 기본 계기판 — 금리 곡선 · 신용 · 금융여건 · 실질금리 · 고용 */
   { id: "curveInv", icon: "🔻", tag: "장단기 금리 역전 (10년 < 3개월)", short: "금리 역전", s: "t10y3m", type: "lv", lv: 0, dir: -1, abs: 1, gap: 365, mean: "짧은 금리가 긴 금리보다 높아진 때. 1955년 이후 미국의 모든 침체 앞에 있었지만, 역전부터 침체까지 1~2년이 걸렸고 그사이 주가가 오른 적도 많아요." },
   { id: "curveSteep", icon: "📐", tag: "장단기 금리차 +2%p 이상", short: "금리차 +2%p", s: "t10y3m", type: "lv", lv: 2, dir: 1, abs: 1, gap: 365, mean: "곡선이 아주 가팔라진 때 — 보통 침체 한가운데나 직후, 연준이 금리를 크게 내린 뒤에 나와요." },
@@ -127,7 +127,7 @@ function macNow(c, S, ev) {
   var n = S.t.length, x = S.v[n - 1], last = ev[ev.length - 1];
   if (c.type === "lv") { var on = c.dir > 0 ? x >= c.lv : x <= c.lv; return { on: on, v: x, big: macFmt(c.s, x), txt: "지금 " + macFmt(c.s, x) + (on ? (c.dir > 0 ? " · 기준선 위" : " · 기준선 아래") : " · 기준까지 " + (c.abs ? (c.lv - x > 0 ? "+" : "") + (c.lv - x).toFixed(2) + (c.s === "nfci" ? "" : "%p") : macPct(c.lv / x - 1))) }; }
   if (c.type === "gap") return { on: x > 0, v: x, big: "한미 금리차 " + macFmt("gap", x), txt: "지금 금리차 " + macFmt("gap", x) + (x > 0 ? " · 역전 중" : "") };
-  if (c.type === "yoy") return { on: c.dir > 0 ? x >= c.th : x < c.th, v: x, big: "M2 전년比 " + macPct(x), txt: "지금 M2 전년比 " + macPct(x) };
+  if (c.type === "yoy") return { on: c.dir > 0 ? x >= c.th : x < c.th, v: x, big: "M2 전년 대비 " + macPct(x), txt: "지금 M2 전년 대비 " + macPct(x) };
   if (c.type === "chg") { var j = macIdx(S.t, S.t[n - 1] - c.win * MAC_DAY), g = S.v[n - 1] / S.v[j] - 1; return { on: g >= c.th, v: g, big: "환율 한 달 " + macPct(g), txt: "최근 한 달 " + macPct(g) + " · 지금 " + macFmt(c.s, x) }; }
   if (c.type === "turn") { var ld = null; for (var i = n - 1; i > 0; i--) if (S.v[i] !== S.v[i - 1]) { ld = { t: S.t[i], dir: S.v[i] > S.v[i - 1] ? 1 : -1 }; break; }
     return { on: !!(ld && ld.dir === c.dir && Date.now() - ld.t < 365 * MAC_DAY), v: x, big: (c.s === "bok" ? "한국 기준금리 " : "미국 기준금리 ") + macFmt(c.s, x), txt: "지금 " + macFmt(c.s, x) + (ld ? " · 마지막 " + (ld.dir > 0 ? "인상" : "인하") + " " + macD(ld.t) : "") }; }
@@ -156,7 +156,7 @@ function macKpis() {
   add("fed", "미국 기준금리(상단)", macSer("fed"), function (x) { return macFmt("fed", x); }, function (S) { return "변경 " + macD(S.t[S.t.length - 1]); });
   add("gap", "한미 금리차(미-한)", macGapSer(), function (x) { return macFmt("gap", x); }, function (S, x) { return x > 0 ? "미국이 더 높음" : "한국이 더 높음"; });
   add("us10y", "미 10년 금리", macSer("us10y"), function (x) { return macFmt("us10y", x); }, function (S, x, j) { return "1년 전 " + macFmt("us10y", S.v[j]); });
-  add("m2y", "미 M2 전년比", macM2y(), function (x) { return macPct(x); }, function (S) { return macD(S.t[S.t.length - 1] - 45 * MAC_DAY) + " 기준"; });
+  add("m2y", "미 M2 전년 대비", macM2y(), function (x) { return macPct(x); }, function (S) { return macD(S.t[S.t.length - 1] - 45 * MAC_DAY) + " 기준"; });
   /* v15.00 금리 곡선 · 신용 · 금융여건 · 실질금리 · 고용 */
   add("t10y3m", "장단기 금리차(10년−3개월)", macSer("t10y3m"), function (x) { return macFmt("t10y3m", x); }, function (S, x) { return x < 0 ? "역전 중" : x < 0.5 ? "평평함" : "정상(우상향)"; });
   add("baa10y", "신용 스프레드(Baa−10년)", macSer("baa10y"), function (x) { return macFmt("baa10y", x); }, function (S, x, j) { return "1년 전 " + macFmt("baa10y", S.v[j]); });
@@ -264,7 +264,7 @@ function macDeck(id) {
   var last = r.ev[r.ev.length - 1];
   nbTop(cv, n, [first + "년 이후 [[" + r.ev.length + "번]].", last ? "마지막은 " + macD(last.t) + "." : "", "", y1.n ? "그 뒤 1년 코스피는 " + y1.n + "번 중 [[" + y1.win + "번]] 올랐다." : "1년이 지난 사례는 아직 없다."], pg, total);
   nbBody(cv, c.tag + " — 그날과 1년 뒤", "조건이 처음 나온 날 · 그때 값 → 다음 거래일에 샀다면 1년 뒤 코스피");
-  nbRows(cv, r.ev.slice(-8).reverse().map(function (e) { var v = e.f.ks[2], val = c.type === "turn" ? macFmt(c.s, e.prev) + " → " + macFmt(c.s, e.v) : c.type === "chg" ? "한 달 " + macPct(e.chg) : c.type === "yoy" ? "전년比 " + macPct(e.v) : macFmt(c.s, e.v); return [macD(e.t, true), val, typeof v === "number" ? cPct(v, 0) : v === "wait" ? "진행 중" : "-", typeof v === "number" ? (v >= 0 ? NB_C.up : NB_C.down) : NB_C.sub]; }), 250);
+  nbRows(cv, r.ev.slice(-8).reverse().map(function (e) { var v = e.f.ks[2], val = c.type === "turn" ? macFmt(c.s, e.prev) + " → " + macFmt(c.s, e.v) : c.type === "chg" ? "한 달 " + macPct(e.chg) : c.type === "yoy" ? "전년 대비 " + macPct(e.v) : macFmt(c.s, e.v); return [macD(e.t, true), val, typeof v === "number" ? cPct(v, 0) : v === "wait" ? "진행 중" : "-", typeof v === "number" ? (v >= 0 ? NB_C.up : NB_C.down) : NB_C.sub]; }), 250);
   nbFoot(cv); out.push({ name: "과거사례", cv: cv.cv });
   // 관찰 03 기간별 (코스피)
   cv = nbNew(); pg++; n++;
@@ -348,7 +348,7 @@ function thrMacro(id, names) {
     return thrSafe(out);
   }
   var r = macRes(id), c = r.c, s = r.st.ks[2], fx = r.st.fx[2], spk = r.st.spk[2];
-  var rows = r.ev.slice(-5).reverse().map(function (e) { var v = e.f.ks[2]; return macD(e.t) + " " + (c.type === "turn" ? (c.dir > 0 ? "인상" : "인하") + " " + macFmt(c.s, e.v) : c.type === "chg" ? "한 달 " + macPct(e.chg, 0) : c.type === "yoy" ? "전년比 " + macPct(e.v, 0) : macFmt(c.s, e.v)) + " → 코스피 1년 " + (typeof v === "number" ? cPct(v, 0) : v === "wait" ? "진행 중" : "-"); });
+  var rows = r.ev.slice(-5).reverse().map(function (e) { var v = e.f.ks[2]; return macD(e.t) + " " + (c.type === "turn" ? (c.dir > 0 ? "인상" : "인하") + " " + macFmt(c.s, e.v) : c.type === "chg" ? "한 달 " + macPct(e.chg, 0) : c.type === "yoy" ? "전년 대비 " + macPct(e.v, 0) : macFmt(c.s, e.v)) + " → 코스피 1년 " + (typeof v === "number" ? cPct(v, 0) : v === "wait" ? "진행 중" : "-"); });
   var base2 = Object.assign({}, common, { summary: rows, data: rows, insights: [s.n ? s.n + "번 중 " + s.win + "번 올랐고, 중앙값은 " + cPct(s.med, 0) + (bk ? "(아무 날이나 샀을 때 " + cPct(bk.med, 0) + ")" : "") + "이었어요." : "", spk.n ? "같은 날 미국 주식(원화 기준)은 1년 뒤 중앙값 " + cPct(spk.med, 0) + "." : "", fx.n && c.s === "krw" ? "환율은 1년 뒤 중앙값 " + cPct(fx.med, 0) + " — " + (fx.med < 0 ? "대체로 다시 내려왔어요." : "더 오른 쪽이 많았어요.") : ""].filter(Boolean),
     question: c.short + " 뉴스가 나오면 어떻게 하시나요?", limit: ["한계도 적어둘게요.", "사례가 " + r.ev.length + "번뿐이라 한두 번만 달라도 결과가 바뀝니다.", "그때마다 배경(위기·경기·물가)이 달랐어요. 같은 숫자라도 이유가 다르면 결과도 달랐습니다."], reply: "다음에 이 조건이 오면 사시겠어요, 기다리시겠어요?" });
   add("초보 질문형", c.short + (c.type === "lv" || c.type === "chg" ? " 넘으면" : " 오면") + ",\n1년 뒤 코스피는 어땠을까요?", Object.assign({}, base2, { ask: (r.from ? new Date(r.from).getUTCFullYear() + "년 이후 " : "") + r.ev.length + "번을 실제 숫자로 세어 봤어요." }));

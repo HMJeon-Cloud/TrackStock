@@ -5,7 +5,7 @@
    데이터: briefState.result(오늘 전 종목 집계) + nbHist(지수·ETF 긴 역사) · 과금 없음.
    ============================================================================================ */
 var DL = { W: 1080, H: 1350, P: 64 };
-var DL_C = { paper: "#fbf8f1", ink: "#14161c", sub: "#6b7280", line: "#e4dfd3", tile: "#eeeae1", lime: "#e6c57a", gold: "#c9a24f", green: "#d9342b", red: "#2f6fd6", amber: "#b8771a", navy: "#1f2a44", blue: "#5b9bb5", white: "#ffffff", dark: "#14161c" };
+var DL_C = { paper: "#ffffff", ink: "#0f1216", sub: "#59606c", line: "#e4e5e8", tile: "#f3f4f6", lime: "#efb93c", gold: "#80590a", green: "#e0322b", red: "#1f5fe0", amber: "#80590a", navy: "#0f1216", blue: "#8d939d", white: "#ffffff", dark: "#0f1216" };
 /* 우상향연구소 양식: 위 검정 띠(로고 · 금색 라벨) · 종이 본문 · 아래 검정 바닥(@uphill.lab). 색: 빨강 = 상승 · 파랑 = 하락 (앱과 같은 한국식) · 금색 = 강조 */
 function dlPct(x, d) { return x == null || !isFinite(x) ? "-" : (x >= 0 ? "▲" : "▼") + Math.abs(x * 100).toFixed(d == null ? 2 : d) + "%"; }
 function dlCol(x) { return x > 0 ? DL_C.green : x < 0 ? DL_C.red : DL_C.sub; }
@@ -16,44 +16,31 @@ function dlHatch(g, color) {   // 빗금 패턴 (음수)
 }
 function dlNew(no, title, R) {
   var cv = document.createElement("canvas"); cv.width = DL.W; cv.height = DL.H; var g = cv.getContext("2d"); g.textBaseline = "alphabetic";
-  g.fillStyle = DL_C.paper; g.fillRect(0, 0, DL.W, DL.H);
-  // 위 검정 띠: 로고 + 금색 라벨 (연구노트와 같은 머리)
-  g.fillStyle = DL_C.ink; g.fillRect(0, 0, DL.W, 72); g.fillStyle = DL_C.lime; g.fillRect(0, 72, DL.W, 3);
-  if (typeof cLogo === "function") cLogo(g, DL.P, 0);
-  // v12.19 진행 눈금(9장) — 연구노트와 같은 머리
-  var tot = 9, segW = 22, x0 = DL.W - DL.P - tot * (segW + 4) + 4; for (var i = 0; i < tot; i++) { g.fillStyle = i < no ? DL_C.lime : "rgba(255,255,255,0.22)"; g.fillRect(x0 + i * (segW + 4), 31, segW, 10); }
-  // 번호 알약 + 제목 + 날짜 (예전 '관찰 NN' 표기 대신)
-  cRound(g, DL.P, 98, 66, 36, 18, DL_C.ink); cText(g, String(no).padStart(2, "0"), DL.P + 33, 124, 20, 900, DL_C.lime, "center");
-  cText(g, title, DL.P + 82, 124, 22, 900, DL_C.gold);
-  var mk = R && R.market, U = dlUni(R), asOf = U && U.asOf ? U.asOf : mk === "kr" ? R.asOfKr : mk === "us" ? R.asOfUs : (R && (R.asOfUs || R.asOfKr)), lab = mk === "kr" ? "한국 거래일" : mk === "us" ? "미국 거래일" : "기준일";
-  cText(g, lab + " " + dlD(asOf) + " · 발행 " + dlD(Date.now()), DL.W - DL.P, 124, 18, 600, DL_C.sub, "right");
-  return { cv: cv, g: g, y: 150 };
+  ulPaper(g, DL.W, DL.H); if (!DL.noWrap) UL.dlPage = no;
+  var mk = R && R.market, U = dlUni(R), asOf = U && U.asOf ? U.asOf : mk === "kr" ? R.asOfKr : mk === "us" ? R.asOfUs : (R && (R.asOfUs || R.asOfKr)), M = CARD_MKT_C[mk];
+  ulTop(g, { page: no + (UL.pgOff || 0), total: 9 + (UL.totAdd || 0), date: asOf ? cDate(asOf - 9 * 3600e3 + 1) + " 마감" : "", mkt: M ? { name: M.name, c: M.c } : null });
+  cText(g, title, DL.P, 132, 25, 700, DL_C.gold);
+  return { cv: cv, g: g, y: 152 };
 }
 /* v12.22 릴스형(1080×1920)에서는 블록 사이 간격을 높이 비율만큼 벌려 세로를 고르게 채운다 */
 function dlS(v) { return Math.round(v * (DL.R || 1)); }
 function dlHead(c, big, sub) {
   DL.bigs = DL.bigs || []; DL.bigs.push(String(big));   // v12.21 캡션·스레드 글감(장마다 결론 문장)
-  var g = c.g, W = DL.W - DL.P * 2, fs = 58; while (fs > 40 && cWrapCount(g, big, W, fs, 900) > 2) fs -= 2;
-  var n = cWrapCount(g, big, W, fs, 900); cWrap(g, big, DL.P, c.y + fs, W, fs, 900, DL_C.ink, fs * 1.22, 2); c.y += n * fs * 1.22 + 10;
-  g.fillStyle = DL_C.ink; g.fillRect(DL.P, c.y + 20, W, 3); g.fillStyle = DL_C.gold; g.fillRect(DL.P, c.y + 17, 120, 9); c.y += 26;   // v12.19 금색 시작 줄
-  if (sub) { var m = cWrapCount(g, sub, W, 28, 500); cWrap(g, sub, DL.P, c.y + 30, W, 28, 500, "#3b4256", 40, 2); c.y += Math.min(2, m) * 40 + 24; }
+  UL.heads.push(String(big)); var g = c.g, W = DL.W - DL.P * 2, F = ulFit(g, [String(big)], W, 150, 60, 42, 900, 1.2);
+  F.lines.forEach(function (l, i) { ulText(g, l, DL.P, c.y + F.size * 0.98 + i * F.lh, F.size, 900, DL_C.ink); }); c.y += F.lines.length * F.lh + 24;
+  g.fillStyle = DL_C.ink; g.fillRect(DL.P, c.y, W, 3); c.y += 14;
+  if (sub) { var m = cWrapCount(g, sub, W, 28, 500); cWrap(g, sub, DL.P, c.y + 30, W, 28, 500, "#2b3038", 40, 2); c.y += Math.min(2, m) * 40 + 24; }
   c.y += 10;
 }
 function dlFoot(c, method, src) {
   DL._lastY = c.y;   // v12.22 본문이 끝난 위치(릴스형 2차 렌더에서 간격 배율 계산용)
-  var g = c.g, W = DL.W - DL.P * 2, F = 64, y0 = DL.H - F, y = y0 - 112;
-  g.strokeStyle = DL_C.line; g.lineWidth = 2; g.beginPath(); g.moveTo(DL.P, y); g.lineTo(DL.P + W, y); g.stroke();
-  cWrap(g, method, DL.P, y + 28, W, 18, 500, DL_C.sub, 26, 3);
-  // v12.19 종이 발: 먹선 + 출처 + 검정 알약 @uphill.lab (연구노트와 같은 발)
-  g.fillStyle = DL_C.ink; g.fillRect(DL.P, y0, W, 2);
-  var pillW = cW(g, "@uphill.lab", 20, 900) + 64; cRound(g, DL.W - DL.P - pillW, y0 + 14, pillW, 38, 19, DL_C.ink);
-  if (typeof cBrandMark === "function") cBrandMark(g, DL.W - DL.P - pillW + 10, y0 + 20, 26); cText(g, "@uphill.lab", DL.W - DL.P - 14, y0 + 40, 20, 900, DL_C.gold, "right");
-  cText(g, cFit(g, src + " · 투자 권유 아님", W - pillW - 30, 16, 600), DL.P, y0 + 27, 16, 600, DL_C.sub);
-  cText(g, "다음 장 →", DL.P, y0 + 51, 16, 800, DL_C.gold);
+  var g = c.g, W = DL.W - DL.P * 2, y = DL.H - 176, F = ulFit(g, [String(method)], W, 78, 21, 18, 500, 1.32);
+  F.lines.slice(0, 4).forEach(function (l, i) { cText(g, l, DL.P, y + 16 + i * F.lh, F.size, 500, UL.C.mute); });
+  ulFoot(g, src, { H: DL.H });
 }
 function dlNote(c, text) {   // '읽는 법' 상자
   var g = c.g, W = DL.W - DL.P * 2, fs = 26, n = cWrapCount(g, text, W - 56, fs, 500), h = n * 38 + 44;
-  cRound(g, DL.P, c.y, W, h, 12, DL_C.tile); g.fillStyle = DL_C.gold; g.fillRect(DL.P, c.y + 6, 8, h - 12); cWrap(g, text, DL.P + 32, c.y + 22 + fs, W - 60, fs, 500, "#3b4256", 38, 4); c.y += h + dlS(16);
+  cRound(g, DL.P, c.y, W, h, 12, DL_C.tile); cWrap(g, text, DL.P + 32, c.y + 22 + fs, W - 60, fs, 500, "#2b3038", 38, 4); c.y += h + dlS(16);
 }
 function dlBanner(c, lines) {   // 짙은 결론 띠
   var g = c.g, W = DL.W - DL.P * 2, h = 56 + lines.length * 44; cRound(g, DL.P, c.y, W, h, 14, DL_C.dark);
@@ -141,7 +128,8 @@ function dlCard2(R) {
   return c.cv;
 }
 function dlDiverge(c, items, fmt, opt) {   // 가로 가운데 0 기준 막대 (음수 빗금) · 상위·하위 3 굵게
-  var g = c.g, W = DL.W - DL.P * 2, n = items.length, rowH = Math.min(dlS(62), Math.floor(dlS(opt.maxH || 640) / n)), labW = opt.labW || 300, valW = 150, mid = DL.P + labW + (W - labW - valW) / 2, half = (W - labW - valW) / 2 - 10, mx = Math.max.apply(null, items.map(function (x) { return Math.abs(x.v); })) || 1e-6;
+  var g = c.g, W = DL.W - DL.P * 2, n = items.length, rowH = Math.min(dlS(62), Math.floor(dlS(opt.maxH || 640) / n), Math.floor((DL.H - 190 - c.y - 50) / n)), labW = opt.labW || 300, valW = 150, mid = DL.P + labW + (W - labW - valW) / 2, half = (W - labW - valW) / 2 - 10, mx = Math.max.apply(null, items.map(function (x) { return Math.abs(x.v); })) || 1e-6;
+  if (!opt.posColor) ulLog("bars", items.slice(0, 7).map(function (x) { return { l: String(x.l).replace(/\s*\(.*\)$/, ""), v: x.v * 100, txt: cPct(x.v, 1) }; }));
   cText(g, "▼ 하락 · 상승 ▲", DL.P, c.y + 18, 22, 700, DL_C.sub); cText(g, "0", mid, c.y + 18, 22, 700, DL_C.sub, "center"); c.y += dlS(36);
   g.fillStyle = DL_C.ink; g.fillRect(mid - 2, c.y - 6, 4, rowH * n + 12);
   var hp = dlHatch(g, opt.negColor || DL_C.red);
@@ -162,7 +150,7 @@ function dlCard4(R) {
   var sh = top[0].amt / tot; dlHead(c, nm(top[0]) + " 거래대금이 집계 가능 " + G.label + S.length + "종목 전체의 " + (sh * 100).toFixed(1) + "%를 차지했습니다", "막대 길이 = 집계 가능 " + G.label + S.length + "종목 거래대금 합계(" + dlAmtT(tot, G.kr) + ") 중 점유율 · 거래대금은 방향 없는 거래 규모입니다");
   cText(g, "순위  종목", DL.P, c.y + 20, 22, 700, DL_C.sub); cText(g, "거래대금 점유율", DL.P + 220, c.y + 20, 22, 700, DL_C.sub); cText(g, "1일", DL.P + W - 190, c.y + 20, 22, 700, DL_C.sub, "right"); cText(g, "평소 대비", DL.P + W, c.y + 20, 22, 700, DL_C.sub, "right"); c.y += dlS(40);
   var rowH = 62, mx = top[0].amt / tot;
-  top.forEach(function (s, i) { var y = c.y + i * rowH, p = s.amt / tot; if (i < 3) { cRound(g, DL.P - 10, y + 4, W + 20, rowH - 8, 8, DL_C.tile); } cText(g, String(i + 1), DL.P + 4, y + 42, 26, 800, DL_C.sub); cText(g, cFit(g, nm(s), 150, 28, 900), DL.P + 48, y + 42, 28, 900, DL_C.ink); var bw = Math.max(6, p / mx * 360); g.fillStyle = i < 3 ? DL_C.ink : "#8a8577"; g.fillRect(DL.P + 220, y + 16, bw, rowH - 32); cText(g, (p * 100).toFixed(2) + "%", DL.P + 220 + bw + 12, y + 42, 22, 700, DL_C.sub); cText(g, dlPct(s.ret1), DL.P + W - 190, y + 42, 28, 800, dlCol(s.ret1), "right"); var x = s.amtX; cText(g, x != null ? x.toFixed(2) + "배" : "-", DL.P + W, y + 42, 28, x >= 1.5 ? 900 : 600, x >= 1.5 ? DL_C.ink : "#3b4256", "right"); });
+  top.forEach(function (s, i) { var y = c.y + i * rowH, p = s.amt / tot; if (i < 3) { cRound(g, DL.P - 10, y + 4, W + 20, rowH - 8, 8, DL_C.tile); } cText(g, String(i + 1), DL.P + 4, y + 42, 26, 800, DL_C.sub); cText(g, cFit(g, nm(s), 150, 28, 900), DL.P + 48, y + 42, 28, 900, DL_C.ink); var bw = Math.max(6, p / mx * 360); g.fillStyle = i < 3 ? DL_C.ink : "#a9aeb7"; g.fillRect(DL.P + 220, y + 16, bw, rowH - 32); cText(g, (p * 100).toFixed(2) + "%", DL.P + 220 + bw + 12, y + 42, 22, 700, DL_C.sub); cText(g, dlPct(s.ret1), DL.P + W - 190, y + 42, 28, 800, dlCol(s.ret1), "right"); var x = s.amtX; cText(g, x != null ? x.toFixed(2) + "배" : "-", DL.P + W, y + 42, 28, x >= 1.5 ? 900 : 600, x >= 1.5 ? DL_C.ink : "#2b3038", "right"); });
   c.y += rowH * top.length + 10;
   dlFoot(c, "거래대금 = 종가 × 거래량 · 평소 대비 = 당일 ÷ 직전 20거래일 평균(1.5배 이상 굵게) · 거래대금이 크다는 사실만으로 매수세·자금 유입을 의미하지 않습니다 · " + dlUniNote(R), "종목: 야후 파이낸스 종가·거래량 · 수정주가 기준");
   return c.cv;
@@ -175,11 +163,11 @@ function dlCard5(R) {
   var c = dlNew(5, "업종 거래활동", R), g = c.g, W = DL.W - DL.P * 2, top = L[0], d0 = (top.sh - top.ty) * 100;
   dlHead(c, nbJosa(top.n, "이/가") + " 거래대금의 " + Math.round(top.sh * 100) + "%를 차지했" + (Math.abs(d0) >= 0.3 ? "지만 평소보다 " + Math.abs(d0).toFixed(1) + "%p " + (d0 > 0 ? "높았습니다" : "낮았습니다") : "습니다"), "거래대금 비중은 가장 컸" + (Math.abs(d0) >= 0.3 ? "지만, 직전 20일의 평소 비중보다는 " + Math.abs(d0).toFixed(1) + "%p " + (d0 > 0 ? "높았습니다" : "낮았습니다") : "고, 평소 비중과 비슷했습니다"));
   cText(g, "오늘 거래대금 점유율", DL.P, c.y + 24, 26, 800, DL_C.ink); cText(g, "집계 가능 종목 합계 = 100%", DL.P + 270, c.y + 24, 20, 600, DL_C.sub); c.y += dlS(40);
-  var x = DL.P, shades = ["#14161c", "#3a3426", "#6b5a2e", "#9a7f3e", "#b8913f", "#c9a24f", "#d8bd7e", "#e6d3a3", "#efe3c3", "#f4ecd8", "#f8f3e6"]; cRound(g, DL.P, c.y, W, 90, 12, DL_C.white, DL_C.line); L.forEach(function (t, i) { var w = W * t.sh; g.fillStyle = shades[Math.min(i, shades.length - 1)]; g.fillRect(x, c.y, w, 90); if (i === 0) { var lab = t.n + " " + Math.round(t.sh * 100) + "%", fs0 = 30; while (fs0 > 18 && cW(g, lab, fs0, 900) > w - 20) fs0 -= 2; if (cW(g, lab, fs0, 900) <= w - 20) cText(g, lab, x + w / 2, c.y + 45 + fs0 * 0.36, fs0, 900, DL_C.lime, "center"); } x += w; }); c.y += dlS(106);
-  cWrap(g, "점유율: " + L.slice(0, 4).map(function (t) { return t.n + " " + (t.sh * 100).toFixed(1) + "%"; }).join(" · ") + " · 나머지 " + (L.length - 4) + "개 " + (L.slice(4).reduce(function (a, t) { return a + t.sh; }, 0) * 100).toFixed(1) + "%", DL.P, c.y + 22, W, 22, 600, "#3b4256", 30, 2); c.y += dlS(70);
+  var x = DL.P, shades = ["#0f1216", "#3a414d", "#59606c", "#7f8693", "#9aa0aa", "#b3b8c0", "#c6cad0", "#d5d8dd", "#e1e3e7", "#eaecef", "#f0f1f3"]; cRound(g, DL.P, c.y, W, 90, 12, DL_C.white, DL_C.line); L.forEach(function (t, i) { var w = W * t.sh; g.fillStyle = shades[Math.min(i, shades.length - 1)]; g.fillRect(x, c.y, w, 90); if (i === 0) { var lab = t.n + " " + Math.round(t.sh * 100) + "%", fs0 = 30; while (fs0 > 18 && cW(g, lab, fs0, 900) > w - 20) fs0 -= 2; if (cW(g, lab, fs0, 900) <= w - 20) cText(g, lab, x + w / 2, c.y + 45 + fs0 * 0.36, fs0, 900, DL_C.lime, "center"); } x += w; }); c.y += dlS(106);
+  cWrap(g, "점유율: " + L.slice(0, 4).map(function (t) { return t.n + " " + (t.sh * 100).toFixed(1) + "%"; }).join(" · ") + " · 나머지 " + (L.length - 4) + "개 " + (L.slice(4).reduce(function (a, t) { return a + t.sh; }, 0) * 100).toFixed(1) + "%", DL.P, c.y + 22, W, 22, 600, "#2b3038", 30, 2); c.y += dlS(70);
   cText(g, "평소 대비 점유율 변화", DL.P, c.y + 24, 26, 800, DL_C.ink); cText(g, "직전 20거래일 평균과의 차이(%p)", DL.P + 270, c.y + 24, 20, 600, DL_C.sub); c.y += dlS(36);
   var D = L.map(function (t) { return { l: t.n, v: (t.sh - t.ty) * 100 }; }).sort(function (a, b) { return b.v - a.v; });
-  dlDiverge(c, D.slice(0, 11), function (v) { return (v >= 0 ? "▲" : "▼") + Math.abs(v).toFixed(2) + "%p"; }, { maxH: 440, labW: 330, posColor: DL_C.gold, negColor: "#8a8577" });
+  dlDiverge(c, D.slice(0, 11), function (v) { return (v >= 0 ? "▲" : "▼") + Math.abs(v).toFixed(2) + "%p"; }, { maxH: 440, labW: 330, posColor: DL_C.lime, negColor: "#8d939d" });
   dlFoot(c, "거래 점유율 변화이며 자금 유입·이탈 방향이 아닙니다 · 점유율 분모 = 집계 가능 " + S.length + "종목 거래대금 합계 · 평소 = 종목별 직전 20일 거래대금 중앙값의 합 · 업종은 " + (dlUni(R) && dlUni(R).mkt === "us" ? "GICS 섹터" : "앱 테마 분류") + " · " + dlUniNote(R), "종목: 야후 파이낸스 종가·거래량 · 수정주가 기준");
   return c.cv;
 }
@@ -192,7 +180,7 @@ function dlCard6(R) {
   g.save(); cRound(g, DL.P + hw + 20, c.y, hw, 250, 14, "#e1eaf6", DL_C.ink); g.clip(); g.fillStyle = dlHatch(g, "#e1eaf6"); g.fillRect(DL.P + hw + 20, c.y, hw, 250); g.restore(); cRound(g, DL.P + hw + 20, c.y, hw, 250, 14, null, DL_C.ink); cText(g, "▼ 52주 종가 신저가", DL.P + hw + 44, c.y + 46, 26, 800, DL_C.ink); cText(g, String(lo.length), DL.P + hw + 44, c.y + 170, 110, 900, DL_C.red); cText(g, "신저가 근접(3% 이내) " + nearLo, DL.P + hw + 44, c.y + 222, 24, 700, DL_C.ink); c.y += dlS(270);
   var t = hi.length + lo.length; cRound(g, DL.P, c.y, W, 26, 8, DL_C.tile, DL_C.ink); if (t) { g.fillStyle = DL_C.green; g.fillRect(DL.P + 2, c.y + 2, (W - 4) * hi.length / t, 22); g.fillStyle = dlHatch(g, DL_C.red); g.fillRect(DL.P + 2 + (W - 4) * hi.length / t, c.y + 2, (W - 4) * lo.length / t, 22); } c.y += dlS(46);
   var byAmt = function (a, b) { return (b.amt || 0) - (a.amt || 0); }, H5 = hi.slice().sort(byAmt).slice(0, 5), L5 = lo.slice().sort(byAmt).slice(0, 5), amtT = function (s) { return dlAmtT(s.amt || 0, /\.K[SQ]$/.test(s.sym)).replace("원", ""); }, px = function (v, s) { return /\.K[SQ]$/.test(s.sym) ? Math.round(v).toLocaleString("ko-KR") : v.toFixed(2); };
-  function col(X, title, L, k) { cText(g, title, X, c.y + 24, 24, 800, DL_C.ink); g.fillStyle = DL_C.ink; g.fillRect(X, c.y + 36, hw, 2); cWrap(g, "종목 · 오늘 종가 / 직전 250일 " + (k === "hi" ? "최고가" : "최저가") + " · 거래대금", X, c.y + 64, hw, 19, 600, DL_C.sub, 24, 2); var y = c.y + 110; if (!L.length) cText(g, "해당 없음", X, y + 20, 22, 600, DL_C.sub); L.forEach(function (s, i) { var rt = px(s.last, s) + " / " + px(k === "hi" ? s.hi250 : s.lo250, s) + " · " + amtT(s), rf = 20; while (rf > 14 && cW(g, rt, rf, 700) > hw * 0.62) rf -= 1; var rw = cW(g, rt, rf, 700); cText(g, cFit(g, (i + 1) + ". " + nm(s), hw - rw - 16, 24, 900), X, y + 24, 24, 900, DL_C.ink); cText(g, rt, X + hw, y + 24, rf, 700, "#3b4256", "right"); g.strokeStyle = DL_C.line; g.lineWidth = 1.5; g.beginPath(); g.moveTo(X, y + 40); g.lineTo(X + hw, y + 40); g.stroke(); y += 56; }); }
+  function col(X, title, L, k) { cText(g, title, X, c.y + 24, 24, 800, DL_C.ink); g.fillStyle = DL_C.ink; g.fillRect(X, c.y + 36, hw, 2); cWrap(g, "종목 · 오늘 종가 / 직전 250일 " + (k === "hi" ? "최고가" : "최저가") + " · 거래대금", X, c.y + 64, hw, 19, 600, DL_C.sub, 24, 2); var y = c.y + 110; if (!L.length) cText(g, "해당 없음", X, y + 20, 22, 600, DL_C.sub); L.forEach(function (s, i) { var rt = px(s.last, s) + " / " + px(k === "hi" ? s.hi250 : s.lo250, s) + " · " + amtT(s), rf = 20; while (rf > 14 && cW(g, rt, rf, 700) > hw * 0.62) rf -= 1; var rw = cW(g, rt, rf, 700); cText(g, cFit(g, (i + 1) + ". " + nm(s), hw - rw - 16, 24, 900), X, y + 24, 24, 900, DL_C.ink); cText(g, rt, X + hw, y + 24, rf, 700, "#2b3038", "right"); g.strokeStyle = DL_C.line; g.lineWidth = 1.5; g.beginPath(); g.moveTo(X, y + 40); g.lineTo(X + hw, y + 40); g.stroke(); y += 56; }); }
   col(DL.P, "▲ 신고가 주요 5 · 거래대금 순", H5, "hi"); col(DL.P + hw + 20, "▼ 신저가 주요 5 · 거래대금 순", L5, "lo");
   dlFoot(c, "종목 · 종가 / 직전 250거래일(당일 제외) 최고·최저 · 거래대금 · 52주 표본 유효 " + S.length + "종목 · " + dlUniNote(R) + " · 신고가·신저가는 매수·매도 신호가 아닙니다", "종목: 야후 파이낸스 종가 · 수정주가 기준");
   return c.cv;
@@ -208,7 +196,7 @@ function dlCard7(R) {
   var cols = [["20일", 20], ["60일 · 대표", 60], ["120일", 120]], cx = DL.P + 400, cw = (W - 400) / 3; cText(g, "짝", DL.P, c.y + 22, 22, 700, DL_C.sub); cols.forEach(function (k, i) { cText(g, k[0], cx + cw * i + cw / 2, c.y + 22, 22, i === 1 ? 900 : 700, i === 1 ? DL_C.ink : DL_C.sub, "center"); }); c.y += dlS(36);
   var any = false; pairs.forEach(function (p) { var vals = cols.map(function (k) { var a = k[1] <= 60 ? dlRets(p[0], k[1]) || dlRetsHist(p[0], k[1]) : dlRetsHist(p[0], k[1]), b = k[1] <= 60 ? dlRets(p[1], k[1]) || dlRetsHist(p[1], k[1]) : dlRetsHist(p[1], k[1]); return dlCorr(a, b); }); if (vals.every(function (v) { return v == null; })) return; any = true; cText(g, cFit(g, p[2], 380, 26, 800), DL.P, c.y + 44, 26, 800, DL_C.ink); vals.forEach(function (v, i) { var X = cx + cw * i; var bg = v == null ? DL_C.tile : Math.abs(v) >= 0.6 ? "#14161c" : Math.abs(v) >= 0.3 ? "#d8bd7e" : "#eeeae1"; g.fillStyle = bg; g.fillRect(X + 2, c.y + 4, cw - 4, 62); if (i === 1) { g.strokeStyle = DL_C.lime; g.lineWidth = 4; g.strokeRect(X + 2, c.y + 4, cw - 4, 62); } cText(g, v == null ? "-" : v.toFixed(2), X + cw / 2, c.y + 46, 28, 900, Math.abs(v || 0) >= 0.6 ? DL_C.lime : DL_C.ink, "center"); }); c.y += dlS(70); });
   if (!any) cText(g, "상관계수를 계산할 자료가 아직 없어요", DL.P, c.y + 30, 22, 600, DL_C.sub);
-  c.y += dlS(14); [["#eeeae1", "0.3 미만"], ["#d8bd7e", "0.3~0.6"], ["#14161c", "0.6 이상"]].forEach(function (k, i) { g.fillStyle = k[0]; g.fillRect(DL.P + i * 170, c.y + 6, 26, 22); cText(g, k[1], DL.P + i * 170 + 34, c.y + 24, 20, 600, DL_C.ink); }); c.y += dlS(40); cText(g, "+1에 가까울수록 같은 방향 · 0은 관계 약함 · -1에 가까울수록 반대 방향", DL.P, c.y + 22, 20, 600, "#3b4256");
+  c.y += dlS(14); [["#eeeae1", "0.3 미만"], ["#d8bd7e", "0.3~0.6"], ["#14161c", "0.6 이상"]].forEach(function (k, i) { g.fillStyle = k[0]; g.fillRect(DL.P + i * 170, c.y + 6, 26, 22); cText(g, k[1], DL.P + i * 170 + 34, c.y + 24, 20, 600, DL_C.ink); }); c.y += dlS(40); cText(g, "+1에 가까울수록 같은 방향 · 0은 관계 약함 · -1에 가까울수록 반대 방향", DL.P, c.y + 22, 20, 600, "#2b3038");
   dlFoot(c, "ETF·지수 1일 수익률(수정주가) · 상관계수 = 공통 거래일 일간 수익률의 피어슨 계수 · 120일은 긴 역사가 있는 자산만 · 과거 동행 정도이며 인과관계나 미래 예측이 아닙니다", "지수·ETF: 야후 파이낸스 · 수정주가 기준");
   return c.cv;
 }
@@ -220,7 +208,7 @@ function dlCard8(R) {
   dlHead(c, tot + "개 자산 중 " + upN + "개 연초 대비 상승", "연초 대비 최고 " + best.name + " " + dlPct(best.ytd) + " · 최저 " + worst.name + " " + dlPct(worst.ytd));
   var X = [DL.P, DL.P + 440, DL.P + 610, DL.P + 790, DL.P + W]; cText(g, "자산 · 표본", X[0], c.y + 20, 20, 700, DL_C.sub); cText(g, "전일 대비", X[1], c.y + 20, 20, 700, DL_C.sub, "right"); cText(g, "연초 대비", X[2], c.y + 20, 20, 700, DL_C.sub, "right"); cText(g, "연중 최고(평균)", X[3], c.y + 20, 20, 700, DL_C.sub, "right"); cText(g, "연중 최저(평균)", X[4], c.y + 20, 20, 700, DL_C.sub, "right"); c.y += dlS(30); g.fillStyle = DL_C.ink; g.fillRect(DL.P, c.y, W, 2); c.y += dlS(4);
   var nAll = rows.reduce(function (a, gp) { return a + gp.L.length; }, 0), gH = 32, bottom = DL.H - 64 - 112 - 6, rowH = Math.max(34, Math.min(Math.round(50 * (DL.R || 1)), Math.floor((bottom - c.y - rows.length * gH) / Math.max(1, nAll)))), fs = rowH >= 44 ? 27 : rowH >= 38 ? 24 : 22, fs2 = rowH >= 44 ? 24 : 21, ty = Math.round(rowH * 0.72);
-  rows.forEach(function (gp) { cRound(g, DL.P, c.y + 3, W, gH - 6, 6, DL_C.tile); cText(g, gp.g, DL.P + 10, c.y + gH - 10, 19, 800, DL_C.ink); c.y += gH; gp.L.forEach(function (r) { cText(g, r.name, X[0], c.y + ty, fs, 800, DL_C.ink); cText(g, r.sym.replace(/^\^/, "") + (r.years ? " · " + r.years + "년" : ""), X[0] + cW(g, r.name, fs, 800) + 10, c.y + ty, 18, 600, DL_C.sub); cText(g, dlPct(r.d1), X[1], c.y + ty, fs, 800, dlCol(r.d1), "right"); cText(g, dlPct(r.ytd), X[2], c.y + ty, fs, 900, dlCol(r.ytd), "right"); cText(g, r.up != null ? "+" + (r.up * 100).toFixed(1) + "%" : "-", X[3], c.y + ty, fs2, 600, "#3b4256", "right"); cText(g, r.dn != null ? (r.dn * 100).toFixed(1) + "%" : "-", X[4], c.y + ty, fs2, 600, "#3b4256", "right"); g.strokeStyle = DL_C.line; g.lineWidth = 1.5; g.beginPath(); g.moveTo(DL.P, c.y + rowH); g.lineTo(DL.P + W, c.y + rowH); g.stroke(); c.y += rowH; }); });
+  rows.forEach(function (gp) { cRound(g, DL.P, c.y + 3, W, gH - 6, 6, DL_C.tile); cText(g, gp.g, DL.P + 10, c.y + gH - 10, 19, 800, DL_C.ink); c.y += gH; gp.L.forEach(function (r) { cText(g, r.name, X[0], c.y + ty, fs, 800, DL_C.ink); cText(g, r.sym.replace(/^\^/, "") + (r.years ? " · " + r.years + "년" : ""), X[0] + cW(g, r.name, fs, 800) + 10, c.y + ty, 18, 600, DL_C.sub); cText(g, dlPct(r.d1), X[1], c.y + ty, fs, 800, dlCol(r.d1), "right"); cText(g, dlPct(r.ytd), X[2], c.y + ty, fs, 900, dlCol(r.ytd), "right"); cText(g, r.up != null ? "+" + (r.up * 100).toFixed(1) + "%" : "-", X[3], c.y + ty, fs2, 600, "#2b3038", "right"); cText(g, r.dn != null ? (r.dn * 100).toFixed(1) + "%" : "-", X[4], c.y + ty, fs2, 600, "#2b3038", "right"); g.strokeStyle = DL_C.line; g.lineWidth = 1.5; g.beginPath(); g.moveTo(DL.P, c.y + rowH); g.lineTo(DL.P + W, c.y + rowH); g.stroke(); c.y += rowH; }); });
   dlFoot(c, "연초 대비 = 전년 마지막 거래일 수정종가 대비(YTD) · 연중 최고·최저(평균) = 각 연도 전년 말 수정종가 대비 그해 최고·최저 종가 수익률의 평균(장중 고저 아님) · 상장 첫해 거래일 60일 미만이면 그해 제외 · 올해는 평균에서 제외 · 과거 통계이며 매수·매도 신호가 아닙니다", "지수·ETF·종목: 야후 파이낸스 · 수정주가(배당·분할 반영) 기준");
   return c.cv;
 }
@@ -228,7 +216,7 @@ function dlCard9(R) {
   var items = typeof hubNewsItems === "function" ? hubNewsItems().slice(0, 5) : []; if (!items.length) return null;
   var c = dlNew(9, "시장 해설", R), g = c.g, W = DL.W - DL.P * 2;
   dlHead(c, "오늘 기사가 말한 것", "기사 제목과 요약을 그대로 옮겼습니다 · " + items.length + "건 · 앱이 원인을 추론하지 않습니다");
-  items.forEach(function (x, i) { var t = (i + 1) + ". " + x.t, n = cWrapCount(g, t, W, 28, 800); cWrap(g, t, DL.P, c.y + 30, W, 28, 800, DL_C.ink, 38, 2); c.y += Math.min(2, n) * 38 + 6; var d = (x.desc || "").split(/(?<=[다요]\.)\s+/)[0] || ""; if (d) { var m = cWrapCount(g, d, W, 23, 500); cWrap(g, d, DL.P, c.y + 24, W, 23, 500, "#3b4256", 32, 3); c.y += Math.min(3, m) * 32 + 4; } cText(g, (x.it && x.it.press ? x.it.press : "") + (x.it && x.it.time ? " · " + String(x.it.time).slice(0, 10) : ""), DL.P, c.y + 22, 19, 600, DL_C.sub); c.y += dlS(44); if (c.y > DL.H - 220) return; });
+  items.forEach(function (x, i) { var t = (i + 1) + ". " + x.t, n = cWrapCount(g, t, W, 28, 800); cWrap(g, t, DL.P, c.y + 30, W, 28, 800, DL_C.ink, 38, 2); c.y += Math.min(2, n) * 38 + 6; var d = (x.desc || "").split(/(?<=[다요]\.)\s+/)[0] || ""; if (d) { var m = cWrapCount(g, d, W, 23, 500); cWrap(g, d, DL.P, c.y + 24, W, 23, 500, "#2b3038", 32, 3); c.y += Math.min(3, m) * 32 + 4; } cText(g, (x.it && x.it.press ? x.it.press : "") + (x.it && x.it.time ? " · " + String(x.it.time).slice(0, 10) : ""), DL.P, c.y + 22, 19, 600, DL_C.sub); c.y += dlS(44); if (c.y > DL.H - 220) return; });
   dlFoot(c, "기사 제목·요약을 문장 그대로 옮겼습니다(수정·요약 없음) · 해설과 인과 설명은 언론사 판단이며 앱이 원인을 추론하지 않습니다 · 투자 권유가 아닙니다", "기사: 네이버 뉴스 검색 · 원문은 각 언론사");
   return c.cv;
 }
@@ -244,6 +232,10 @@ function dlUniTemp(U) {
   return t;
 }
 function dlDeck() {
+  return ulDeckWrap(dlDeckRaw, typeof hubR === "function" ? dlCover(hubR()) : null);
+}
+function dlCover(R) { var o = cBriefCover(R); if (!o) return null; o.sub = "시장 폭 · 업종 · 거래대금 · 신고가까지 아홉 장으로 보는 오늘의 숫자"; return o; }
+function dlDeckRaw() {
   var R = typeof hubR === "function" ? hubR() : null; if (!R || R.marketWideOff) return []; DL.bigs = [];
   var list = [], defs = [["오늘시장", dlCard1], ["시장체력", dlCard2], ["업종성과", dlCard3], ["거래집중", dlCard4], ["업종거래", dlCard5], ["신고신저", dlCard6], ["자산군", dlCard7], ["성적표", dlCard8], ["시장해설", dlCard9]];
   defs.forEach(function (d) {

@@ -221,10 +221,10 @@ function perCardsInner(kind, S, recent, mode, pop, win, prevWin) {
     foot(c, dataNote(), "per_theme"); out.push({ name: "3_테마", cv: c.cv });
     // 4. 급등·급락 (고점 대비 위치까지)
     c = cNew(); var up = R.movers.up.slice(0, 5), dn = R.movers.down.slice(0, 5);
-    cHead(c, S.tag + " · " + date, L + " 1위 [[" + briefName(up[0]) + " " + cPct(up[0].ret) + "]]", "가장 많이 내린 종목은 " + briefName(dn[0]) + " " + cPct(dn[0].ret) + " · 회색: 시작가 → 끝가 · 고점比", 4, T);
+    cHead(c, S.tag + " · " + date, L + " 1위 [[" + briefName(up[0]) + " " + cPct(up[0].ret) + "]]", "가장 많이 내린 종목은 " + briefName(dn[0]) + " " + cPct(dn[0].ret) + " · 회색: 시작가 → 끝가 · 고점 대비", 4, T);
     var mh = cH(c, up.length + dn.length, 72, false, 100);
-    cLabel(c, "▲ " + L + " 급등", CARD_C.up); up.forEach(function (s, i) { cRow(c, briefName(s), cPct(s.ret), CARD_C.up, { rank: i + 1, h: mh, price: cPrice(s.sym, s.start) + " → " + cPrice(s.sym, s.last), mid: s.vsHi != null ? "고점比 " + cPct(s.vsHi, 0) : "" }); });
-    c.y += 14; cLabel(c, "▼ " + L + " 급락", CARD_C.down); dn.forEach(function (s, i) { cRow(c, briefName(s), cPct(s.ret), CARD_C.down, { rank: i + 1, h: mh, price: cPrice(s.sym, s.start) + " → " + cPrice(s.sym, s.last), mid: s.vsHi != null ? "고점比 " + cPct(s.vsHi, 0) : "" }); });
+    cLabel(c, "▲ " + L + " 급등", CARD_C.up); up.forEach(function (s, i) { cRow(c, briefName(s), cPct(s.ret), CARD_C.up, { rank: i + 1, h: mh, price: cPrice(s.sym, s.start) + " → " + cPrice(s.sym, s.last), mid: s.vsHi != null ? "고점 대비 " + cPct(s.vsHi, 0) : "" }); });
+    c.y += 14; cLabel(c, "▼ " + L + " 급락", CARD_C.down); dn.forEach(function (s, i) { cRow(c, briefName(s), cPct(s.ret), CARD_C.down, { rank: i + 1, h: mh, price: cPrice(s.sym, s.start) + " → " + cPrice(s.sym, s.last), mid: s.vsHi != null ? "고점 대비 " + cPct(s.vsHi, 0) : "" }); });
     foot(c, dataNote(), "per_movers"); out.push({ name: "4_급등급락", cv: c.cv });
     // 5. 날짜별 흐름 표 (주: 거래일별 / 월: 주차별) + 가장 큰 하루 · VIX 범위
     c = cNew(); var days = perDaysWin("^GSPC", win), kdays = perDaysWin("^KS11", win), vix = perDaysWin("^VIX", win), btc = perDaysWin("BTC-USD", win), nq = perDaysWin("^IXIC", win);
@@ -246,7 +246,7 @@ function perCardsInner(kind, S, recent, mode, pop, win, prevWin) {
     foot(c, dataNote(), "per_numbers"); out.push({ name: "6_숫자", cv: c.cv });
     // 7. 돈이 몰린 곳
     c = cNew(); var hot = R.popular.filter(function (s) { return !/^\^|=X$/.test(s.sym); }).slice(0, 9);
-    cHead(c, S.tag + " · " + date, L + " 돈이 몰린 곳", "인기 종목의 " + L + " 등락 · 거래대금은 마지막 날 기준 평소(20일 평균)比", 7, T);
+    cHead(c, S.tag + " · " + date, L + " 돈이 몰린 곳", "인기 종목의 " + L + " 등락 · 거래대금은 마지막 날 기준 평소(20일 평균) 대비", 7, T);
     var ph = cH(c, hot.length, 84, true);
     hot.forEach(function (s, i) { cRow(c, briefName(s), cPct(s.ret), cCol(s.ret), { rank: i + 1, h: ph, price: cPrice(s.sym, s.start) + " → " + cPrice(s.sym, s.last), mid: s.amtX != null ? "거래대금 " + s.amtX.toFixed(1) + "배" : "" }); });
     if (mode === "month") { var mo0 = new Date(win.from + 9 * 3600e3).getUTCMonth() + 1, sm = PER_SEASON.map(function (a) { var ss = perSeason(a[0], mo0), s1 = st(a[0]); return ss && s1 ? a[1] + " " + cPct(s1.ret, 0) + " (과거 " + mo0 + "월 평균 " + cPct(ss.avg, 0) + ")" : null; }).filter(Boolean); if (sm.length) cNote(c, "과거 같은 달과 비교 — " + sm.slice(0, 2).join(" · ")); }
@@ -283,7 +283,7 @@ function perCardsInner(kind, S, recent, mode, pop, win, prevWin) {
     cHead(c, S.tag + " · " + date, "지난주 [[" + th2[0].name + "]] 강세 — 이어질까?", "지난주(" + prevWin.short + ") 테마 상·하위와 급등락 종목 · 추격보다 '얼마나 올랐나' 확인", 3, T2);
     cLabel(c, "지난주 테마"); var t5 = th2.slice(0, 3).concat(th2.slice(-2)), th3 = cH(c, t5.length + mv.length, 66, true, 90);
     t5.forEach(function (x) { cRow(c, x.name, cPct(x.ret), cCol(x.ret), { h: th3, price: briefName(x.best) + " " + cPct(x.best.ret), priceSize: 21 }); });
-    c.y += 10; cLabel(c, "지난주 급등·급락"); mv.forEach(function (s) { cRow(c, briefName(s), cPct(s.ret), cCol(s.ret), { h: th3, price: cPrice(s.sym, s.last), mid: s.vsHi != null ? "고점比 " + cPct(s.vsHi, 0) : "" }); });
+    c.y += 10; cLabel(c, "지난주 급등·급락"); mv.forEach(function (s) { cRow(c, briefName(s), cPct(s.ret), cCol(s.ret), { h: th3, price: cPrice(s.sym, s.last), mid: s.vsHi != null ? "고점 대비 " + cPct(s.vsHi, 0) : "" }); });
     cNote(c, "지난주 1등 테마가 이번 주도 1등일 확률은 반반이에요. 이미 오른 폭부터 보세요.");
     foot(c, null, "per_cont"); out.push({ name: "3_이어질까", cv: c.cv });
     // 4. 적립 체크
@@ -403,7 +403,7 @@ function perOpen(kind, force) {
     return Promise.all([500, 600, 700, 800].map(function (w) { return document.fonts.load(w + ' 40px "Pretendard Variable"', txt).catch(function () {}); }));
   }).then(function () {
     if (btn) btn.innerHTML = old;
-    var list; try { list = perCards(kind, draft); } catch (e) { console.warn(e); list = []; }
+    var list; try { list = ulDeckWrap(function () { return perCards(kind, draft); }, cPerCover(kind)); } catch (e) { console.warn(e); list = []; }
     if (!list.length) { alert("아직 데이터가 다 준비되지 않았어요."); return; }
     var day = pubToday().replace(/-/g, ""), cap = perCaption(kind), box = document.createElement("div");
     box.innerHTML = (draft ? '<div class="chWhyBox" style="margin-bottom:10px">⛔ 검토용이에요 — 데이터가 확정되지 않아 "발행 금지" 도장이 찍혀 있어요. 구간이 끝나고 아침 수집 뒤 다시 만드세요.</div>' : '') +

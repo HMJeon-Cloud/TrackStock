@@ -6,7 +6,7 @@
    원칙: 종목 추천·방향 예측 없음 · 지어낸 통계("90%가…") 없음 · 이모지 없음
    ============================================================ */
 var REEL = { W: 1080, H: 1920, P: 84, TOP: 260, BOT: 1560 };   // 위 260 / 아래 360은 인스타 UI가 덮는 구역
-var REEL_C = { bg: "#0b0b0d", bg2: "#17161a", gold: "#c9a24f", gold2: "#f1d48a", txt: "#ffffff", txt2: "#b9b3a8", dim: "#6f6a62", up: "#ff5a4f", down: "#5b9cff" };
+var REEL_C = { bg: "#0f1216", bg2: "#1a1e25", gold: "#efb93c", gold2: "#efb93c", txt: "#ffffff", txt2: "#b7bcc6", dim: "#7f8693", up: "#ff6a5f", down: "#6fa0ff" };
 var REEL_HIST = ["SPY", "QQQ", "TQQQ", "SOXX", "SOXL", "BTC-USD", "^KS11", "GLD", "005930.KS", "NVDA", "AAPL", "TSLA", "000660.KS", "TLT"];
 
 function rxRows(sym) { var r = (typeof nbHist !== "undefined" && nbHist[sym]) || []; return r.filter(function (x) { return x && x.c > 0 && isFinite(x.c); }); }
@@ -183,8 +183,8 @@ function reelToday() { var seed = Math.floor((Date.now() + 9 * 3600e3) / 86400e3
 function rNew() {
   var cv = document.createElement("canvas"); cv.width = REEL.W; cv.height = REEL.H; var g = cv.getContext("2d"); g.textBaseline = "alphabetic";
   if (typeof OC_LAYER !== "undefined" && OC_LAYER === "text") return { cv: cv, g: g };   // 글만(투명 배경) 레이어
-  var bg = g.createLinearGradient(0, 0, 0, REEL.H); bg.addColorStop(0, REEL_C.bg2); bg.addColorStop(0.55, REEL_C.bg); bg.addColorStop(1, "#000"); g.fillStyle = bg; g.fillRect(0, 0, REEL.W, REEL.H);
-  var gl = g.createRadialGradient(REEL.W * 0.85, REEL.H * 0.18, 20, REEL.W * 0.85, REEL.H * 0.18, 760); gl.addColorStop(0, "rgba(201,162,79,0.30)"); gl.addColorStop(1, "rgba(201,162,79,0)"); g.fillStyle = gl; g.fillRect(0, 0, REEL.W, REEL.H);
+  var bg = g.createLinearGradient(0, 0, 0, REEL.H); bg.addColorStop(0, REEL_C.bg2); bg.addColorStop(0.55, REEL_C.bg); bg.addColorStop(1, "#0f1216"); g.fillStyle = bg; g.fillRect(0, 0, REEL.W, REEL.H);
+  var gl = g.createRadialGradient(REEL.W * 0.85, REEL.H * 0.18, 20, REEL.W * 0.85, REEL.H * 0.18, 760); gl.addColorStop(0, "rgba(239,185,60,0.14)"); gl.addColorStop(1, "rgba(239,185,60,0)"); g.fillStyle = gl; g.fillRect(0, 0, REEL.W, REEL.H);
   // 우상향 곡선 (브랜드 시그니처)
   g.strokeStyle = "rgba(241,212,138,0.55)"; g.lineWidth = 4; g.lineCap = "round";
   g.beginPath(); g.moveTo(-20, REEL.H * 0.92); g.bezierCurveTo(REEL.W * 0.35, REEL.H * 0.86, REEL.W * 0.55, REEL.H * 0.62, REEL.W + 20, REEL.H * 0.5); g.stroke();
@@ -195,7 +195,7 @@ function rNew() {
 function rBrand(g, y) {
   g.strokeStyle = REEL_C.gold2; g.lineWidth = 4; g.lineJoin = "round"; g.lineCap = "round"; var x = REEL.P;
   g.beginPath(); g.moveTo(x, y + 2); g.lineTo(x + 26, y - 20); g.moveTo(x + 12, y - 20); g.lineTo(x + 26, y - 20); g.lineTo(x + 26, y - 6); g.stroke();
-  cText(g, "UPHILL.LAB · 우상향연구소", x + 42, y, 28, 700, REEL_C.gold2);
+  cText(g, "우상향연구소", x + 42, y, 28, 700, REEL_C.gold2);
 }
 /* 단어(띄어쓰기) 단위 줄바꿈 — 한 단어가 너무 길 때만 글자 단위로 자른다 */
 function rWrap(g, s, x, y, maxW, size, weight, color, lh, maxLines, align) {

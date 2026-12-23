@@ -4,7 +4,7 @@
    인스타 프로필 격자는 4:5 게시물을 3:4로 잘라 보여주므로(좌우 약 34px) 글자는 좌우 96px 안쪽에만 둔다.
    한 장에 메시지 하나: 큰 제목이 "이 카드가 말하려는 것", 금색 글씨가 핵심 숫자.
    ============================================================ */
-var CARD = { W: 1080, H: 1350, PAD: 60, HEAD: 256 };   // TrackApt 카드와 같은 틀: 남색 머리 + 베이지 바탕 + 흰 박스 (v8.4: 머리를 300→256으로 줄여 본문 공간 확보)
+var CARD = { W: 1080, H: 1350, PAD: 64, HEAD: 286 };   // TrackApt 카드와 같은 틀: 남색 머리 + 베이지 바탕 + 흰 박스 (v8.4: 머리를 300→256으로 줄여 본문 공간 확보)
 /* 카드 성격: regular = 정기(한 주·한 달 정리/예상, 채널) 남색 머리 / event = 이벤트성(오늘의 브리핑·전일 정리) 검정 머리 + 금색 꼬리표 */
 var CARD_STYLE = "regular";
 /* v9.5 시장 구분: 하루 3번(국내·미국·코인) 올리는 카드가 한눈에 구별되게 — 머리 색 + 왼쪽 띠 + 큰 시장 배지 + 마감 날짜 */
@@ -23,14 +23,14 @@ function cMktInfo(R) {
   return { k: k, name: CARD_MKT_C[k].name, date: d, c: CARD_MKT_C[k].c, h1: CARD_MKT_C[k].h1, h2: CARD_MKT_C[k].h2 };
 }
 var CARD_SERIES = "";   // 머리 오른쪽 위 작은 시리즈 표시 (예: "WEEKLY REVIEW · 2026 W41")
-var CARD_C = {
-  navy: "#14161c", navy2: "#262a33", bg: "#fbf8f1", box: "#ffffff", line: "#e6e1d6",
-  txt: "#1c2333", txt2: "#5b6474", sub: "#8a92a3", onNavy: "#ffffff", onNavy2: "#c9d0de",
-  up: "#d9342b", down: "#2f6fd6", gold: "#c9a24f", gold2: "#e6c57a", goldDim: "rgba(201,162,79,0.16)",
-  soft: "#f3efe6", tile: "#ffffff", tagBg: "rgba(255,255,255,0.14)"
+var CARD_C = {   // v17.00 색은 ulkit.js와 같은 값
+  navy: "#0f1216", navy2: "#2b3038", bg: "#ffffff", box: "#f3f4f6", line: "#e4e5e8",
+  txt: "#0f1216", txt2: "#3a414c", sub: "#59606c", onNavy: "#ffffff", onNavy2: "#b7bcc6",
+  up: "#e0322b", down: "#1f5fe0", gold: "#efb93c", gold2: "#efb93c", goldDim: "#fdf1d3",
+  soft: "#e9ebee", tile: "#f3f4f6", tagBg: "rgba(255,255,255,0.14)"
 };
-CARD_C.black = "#141414"; CARD_C.black2 = "#262626";
-CARD_C.accent = CARD_C.gold; CARD_C.warmTxt = "#8a6a1f"; CARD_C.warm = CARD_C.goldDim; CARD_C.card = CARD_C.box;
+CARD_C.black = "#0f1216"; CARD_C.black2 = "#2b3038";
+CARD_C.accent = CARD_C.gold; CARD_C.warmTxt = "#80590a"; CARD_C.warm = CARD_C.goldDim; CARD_C.card = CARD_C.box;
 var CARD_FONT = '"Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
 var CARD_TXT = "";   // 그린 글자 모음 — 웹폰트가 필요한 글자만 내려받으므로, 한 번 그려 글자를 모은 뒤 폰트를 받고 다시 그린다
 
@@ -68,11 +68,8 @@ function cRound(g, x, y, w, h, r, fill, stroke) {
   if (fill) { g.fillStyle = fill; g.fill(); }
   if (stroke) { g.strokeStyle = stroke; g.lineWidth = 2; g.stroke(); }
 }
-/* 흰 박스 (아주 옅은 그림자) */
-function cBox(g, x, y, w, h, r) {
-  g.save(); g.shadowColor = "rgba(31,42,68,0.08)"; g.shadowBlur = 14; g.shadowOffsetY = 4;
-  cRound(g, x, y, w, h, r || 18, CARD_C.box); g.restore();
-}
+/* 옅은 회색 판(그림자·테두리 없음) */
+function cBox(g, x, y, w, h, r) { cRound(g, x, y, w, h, Math.min(r || 14, 14), CARD_C.box); }
 function cFont(g, size, weight) { g.font = (weight || 400) + " " + size + "px " + CARD_FONT; }
 function cW(g, s, size, weight) { cFont(g, size, weight); return g.measureText(s).width; }
 /* v10.4 말줄임(…) 없이: cFit은 글자를 자르지 않고 '이 폭에 맞춰 달라'는 표시만 남긴다.
@@ -87,8 +84,19 @@ function cText(g, s, x, y, size, weight, color, align) {
   if (mw) g.fillText(s, x, y, mw); else g.fillText(s, x, y);
 }
 function cFit(g, s, maxW, size, weight) { s = String(s); cFont(g, size, weight); if (g.measureText(s).width <= maxW) return s; CARD_FIT = { s: s, w: maxW }; return s; }
+/* v17.00 줄바꿈은 낱말 단위로(낱말이 칸보다 길 때만 글자 단위) */
+function cWrapLines(g, s, maxW, size, weight) {
+  cFont(g, size, weight); var out = [], line = "", w = function (t) { return g.measureText(t).width; };
+  String(s).split(/(?<= )/).forEach(function (wd) {
+    if (w((line + wd).replace(/ +$/, "")) <= maxW) { line += wd; return; }
+    if (line) { out.push(line.replace(/ +$/, "")); line = ""; }
+    if (w(wd.replace(/ +$/, "")) <= maxW) { line = wd; return; }
+    wd.split("").forEach(function (ch) { if (w(line + ch) > maxW && line) { out.push(line); line = ch; } else line += ch; });
+  });
+  if (line) out.push(line.replace(/ +$/, "")); return out.length ? out : [""];
+}
 function cWrap(g, s, x, y, maxW, size, weight, color, lh, maxLines, align) {
-  function split(sz) { cFont(g, sz, weight); var ch = String(s).split(""), line = "", out = []; for (var i = 0; i < ch.length; i++) { var t = line + ch[i]; if (g.measureText(t).width > maxW && line) { out.push(line); line = ch[i]; } else line = t; } if (line) out.push(line); return out; }
+  function split(sz) { return cWrapLines(g, s, maxW, sz, weight); }
   var sz = size, lines = split(sz);
   if (maxLines) { while (lines.length > maxLines && sz > Math.max(12, size * 0.8)) { sz -= 1; lines = split(sz); } }   // v10.4: 자르지 않고 글자를 조금 줄인다
   if (maxLines && lines.length > maxLines) { var rest = lines.slice(maxLines - 1).join(""); lines = lines.slice(0, maxLines - 1); lines.push(rest); }   // 그래도 넘치면 마지막 줄을 가로로 좁혀 전부
@@ -96,192 +104,129 @@ function cWrap(g, s, x, y, maxW, size, weight, color, lh, maxLines, align) {
   lines.forEach(function (l, k) { cFont(g, sz, weight); if (g.measureText(l).width > maxW) CARD_FIT = { s: l, w: maxW }; cText(g, l, x, y + k * L, sz, weight, color, align); });
   return y + lines.length * L;
 }
-/* 강조: 제목 안의 [[…]] 부분만 금색 (머리 위에서는 밝은 금색) */
+/* 강조: [[…]] 부분에 금색 형광펜 */
 function cPlain(s) { return String(s).replace(/\[\[|\]\]/g, ""); }
 function cRich(g, s, x, y, size, weight, color, hi) {
-  var parts = String(s).split(/\[\[|\]\]/), cx = x;
-  parts.forEach(function (p, i) { if (!p) return; cText(g, p, cx, y, size, weight, i % 2 ? (hi || CARD_C.gold2) : (color || CARD_C.txt)); cx += cW(g, p, size, weight); });
+  if (hi === true || hi === UL.C.gold || (color && /^#(f|e)/i.test(color))) return ulRich(g, s, x, y, size, weight, color, true);   // 먹 바탕 위 글씨
+  return ulRich(g, s, x, y, size, weight, color || CARD_C.txt, false);
 }
-/* 배경: 위 남색 머리 + 금색 곡선, 아래 베이지 */
-/* ---------- v10.4 uphill.lab 공통 틀 (양식집과 같은 얼굴) ----------
-   위 검정 띠(↗ 금색 마크 · 우상향연구소 · UPHILL.LAB / 오른쪽 꼬리표·날짜) → 아이보리 종이 위 검정 제목 → 우상향 선 → 본문 → 아래 검정 띠(@uphill.lab)
-   시장 카드(CARD_MKT)는 띠 아래 줄과 시장 배지가 시장 색(국내 빨강·미국 파랑·코인 주황) */
-var CARD_BAND = 72, CARD_FOOT = 60, CARD_HI = "#b8913f";
-function cBrandMark(g, x, y, sz) {
-  cRound(g, x, y, sz, sz, sz * 0.22, "#e6c57a");
-  g.strokeStyle = "#14161c"; g.lineWidth = sz * 0.11; g.lineCap = "round"; g.lineJoin = "round";
-  var a = sz * 0.28, b = sz * 0.72; g.beginPath(); g.moveTo(x + a, y + b); g.lineTo(x + b, y + a); g.moveTo(x + sz * 0.44, y + a); g.lineTo(x + b, y + a); g.lineTo(x + b, y + sz * 0.56); g.stroke();
-}
-function cUphill(g, x, y, w) {
-  g.strokeStyle = "#e8e1d0"; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y); g.lineTo(x + w, y); g.stroke();
-  var e = x + w, pts = [[x, y], [e - 150, y], [e - 118, y - 10], [e - 96, y - 4], [e - 62, y - 22], [e - 44, y - 16], [e - 6, y - 40]];
-  g.strokeStyle = CARD_HI; g.lineWidth = 4; g.lineCap = "round"; g.lineJoin = "round"; g.beginPath(); pts.forEach(function (p, i) { if (i) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); }); g.stroke();
-  g.beginPath(); g.moveTo(e - 22, y - 40); g.lineTo(e - 6, y - 40); g.lineTo(e - 8, y - 24); g.stroke();
-}
+/* ---------- v17.00 틀: 흰 바탕 · 로고 · 올라가는 계단(쪽) · 큰 결론 제목 ---------- */
+var CARD_BAND = 72, CARD_FOOT = 80, CARD_HI = "#80590a";
+function cBrandMark(g, x, y, sz) { ulMark(g, x, y, sz); }
+function cUphill(g, x, y, w) { g.fillStyle = CARD_C.txt; g.fillRect(x, y, w, 3); }
 function cNew() {
-  var cv = document.createElement("canvas"); cv.width = CARD.W; cv.height = CARD.H;
-  var g = cv.getContext("2d"); g.textBaseline = "alphabetic";
-  g.fillStyle = CARD_C.bg; g.fillRect(0, 0, CARD.W, CARD.H);
-  g.fillStyle = CARD_C.black; g.fillRect(0, 0, CARD.W, CARD_BAND);
-  g.fillStyle = CARD_MKT ? CARD_MKT.c : CARD_C.gold; g.fillRect(0, CARD_BAND, CARD.W, CARD_MKT ? 6 : 3);
-  cLogo(g, CARD.PAD, 0);
-  cUphill(g, CARD.PAD, CARD.HEAD - 6, CARD.W - CARD.PAD * 2);
-  return { cv: cv, g: g, y: CARD.HEAD + 32 };
+  cFlush(); var cv = document.createElement("canvas"); cv.width = CARD.W; cv.height = CARD.H;
+  var g = cv.getContext("2d"); g.textBaseline = "alphabetic"; ulPaper(g, CARD.W, CARD.H);
+  return { cv: cv, g: g, y: CARD.HEAD + 24 };
 }
-function cLogo(g, x) {
-  cBrandMark(g, x, (CARD_BAND - 40) / 2, 40);
-  cText(g, "우상향연구소", x + 54, CARD_BAND / 2 + 9, 26, 900, "#ffffff");
-  g.save(); if ("letterSpacing" in g) g.letterSpacing = "3px"; cText(g, "UPHILL.LAB", x + 54 + cW(g, "우상향연구소", 26, 900) + 14, CARD_BAND / 2 + 7, 15, 800, "#e6c57a"); g.restore();
-}
-/* 제목(검정 띠 아래, 검정 글씨 · 강조 금색): 한 줄에 들어가면 한 줄, 안 되면 구분점에서 길이가 비슷하게 두 줄 */
+/* 표지 그림에 쓸 숫자 모으기: 한 장에 그린 줄(이름 ↔ %)을 묶어 둔다 */
+function cFlush() { var b = UL.rowBuf || []; if (b.length >= 3) ulLog("bars", b); UL.rowBuf = []; }
+function cLogo(g, x) { ulMark(g, x, 17, 38); cText(g, "우상향연구소", x + 52, 46, 25, 800, "#ffffff"); }
+/* 제목: 한 줄이면 크게, 길면 두 줄로 고르게 */
 function cTitle(g, title, y, maxSize) {
-  var maxW = CARD.W - CARD.PAD * 2, lines, top = maxSize || 58;
-  if (Array.isArray(title)) lines = title;
-  else {
-    for (var sz = top; sz >= top - 10; sz -= 2) if (cW(g, cPlain(title), sz, 800) <= maxW) { cRich(g, title, CARD.PAD, y, sz, 800, CARD_C.txt, CARD_HI); return y + 24; }
-    var best = null, seps = [" → ", " · ", ", ", " — ", " "];
-    for (var k = 0; k < seps.length && !best; k++) {
-      var parts = title.split(seps[k]); if (parts.length < 2) continue;
-      for (var i = 1; i < parts.length; i++) {
-        var a = parts.slice(0, i).join(seps[k]) + (seps[k] === ", " ? "," : ""), b = (seps[k] === " → " ? "→ " : "") + parts.slice(i).join(seps[k]);
-        if ((a.match(/\[\[/g) || []).length !== (a.match(/\]\]/g) || []).length) continue;
-        var d = Math.abs(cW(g, cPlain(a), 54, 800) - cW(g, cPlain(b), 54, 800));
-        if (!best || d < best.d) best = { d: d, l: [a, b] };
-      }
-    }
-    lines = best ? best.l : [title];
-  }
-  var size = top; while (size > 40 && lines.some(function (l) { return cW(g, cPlain(l), size, 800) > maxW; })) size -= 2;
-  var y0 = lines.length > 1 ? y - size * 0.65 : y;
-  lines.forEach(function (l, i) { cRich(g, l, CARD.PAD, y0 + i * size * 1.25, size, 800, CARD_C.txt, CARD_HI); });
-  return y0 + (lines.length - 1) * size * 1.25 + 24;
+  var W = CARD.W - CARD.PAD * 2, T = Array.isArray(title) ? title : [title], F = ulFit(g, T, W, 134, maxSize && maxSize < 64 ? 64 : maxSize || 64, 36, 900, 1.2), h = F.lines.length * F.lh, y0 = 146 + Math.max(0, (CARD.HEAD - 146 - h) * 0.35) + F.size * 0.92;
+  F.lines.forEach(function (l, i) { ulRich(g, l, CARD.PAD, y0 + i * F.lh, F.size, 900, CARD_C.txt, false); });
+  return y0 + (F.lines.length - 1) * F.lh + 24;
 }
-/* 띠 오른쪽: [시장 배지] 꼬리표(금색 테) · 날짜 · 쪽번호 */
 var CARD_UNIT = "";   // "코인"이면 제목·부제의 '종목'을 '코인'으로 (코인 브리핑)
+var CARD_TAG = { "TODAY'S TOP 5": "오늘의 이슈", "WEEKLY TOP 5": "이번 주 이슈", "MONTHLY TOP 5": "이번 달 이슈", "DAILY BRIEF": "오늘 시장", "MONEY FLOW": "업종 흐름", "TOP MOVERS": "급등 · 급락", "HOT": "돈이 몰린 곳", "NUMBERS · 세일": "고점 대비 할인", "NUMBERS · 분포": "고점과의 거리", "NUMBERS · 종목": "숫자 뒤의 종목", "MOOD": "시장 심리", "US MARKET": "미국 증시", "MDD": "고점 대비 하락", "ALLOCATION": "자산 배분", "BACKTEST": "과거 성과", "HISTORY": "과거 사례", "POLICY": "정책", "WEEKLY REVIEW": "한 주 정리", "WEEKLY PREVIEW": "한 주 예상", "MONTHLY REVIEW": "한 달 정리", "MONTHLY PREVIEW": "한 달 예상" };
+function cTagKo(t) { t = String(t || "").trim(); if (CARD_TAG[t]) return CARD_TAG[t]; var k = Object.keys(CARD_TAG).filter(function (x) { return t.indexOf(x) === 0; }).sort(function (a, b) { return b.length - a.length; })[0]; return k ? CARD_TAG[k] + t.slice(k.length) : t; }
 function cHead(c, tag, title, sub, page, total) {
-  var g = c.g, P = CARD.PAD, ev = CARD_STYLE === "event", B = CARD_BAND;
-  if (CARD_UNIT === "코인") { if (typeof title === "string") title = title.replace(/종목/g, "코인"); if (sub) sub = String(sub).replace(/종목/g, "코인"); }
-  var m = String(tag).match(/^(.*?)\s*·\s*([0-9]{1,2}\.[0-9]{1,2}\([일월화수목금토]\)[^·]*)$/);
-  var tagTxt = m ? m[1] : tag, dateTxt = CARD_MKT && CARD_MKT.date ? CARD_MKT.date : m ? m[2] : "";
-  var x = CARD.W - P, pg = page ? page + "/" + total : "", left = P + 54 + cW(g, "우상향연구소", 26, 900) + 14 + 130;
-  if (pg) { cText(g, pg, x, B / 2 + 8, 20, 700, "rgba(255,255,255,0.6)", "right"); x -= cW(g, pg, 20, 700) + 16; }
-  if (dateTxt) { cText(g, dateTxt, x, B / 2 + 8, 22, 800, "#ffffff", "right"); x -= cW(g, dateTxt, 22, 800) + 14; }
-  if (CARD_MKT) { var bw = cW(g, CARD_MKT.name, 22, 900) + 28; cRound(g, x - bw, (B - 38) / 2, bw, 38, 10, CARD_MKT.c); cText(g, CARD_MKT.name, x - bw / 2, B / 2 + 8, 22, 900, "#ffffff", "center"); x -= bw + 10; }
-  if (tagTxt) {
-    var room = x - left, ts = 20; while (ts > 15 && cW(g, tagTxt, ts, 800) + 32 > room) ts--;
-    var tw = Math.min(room, cW(g, tagTxt, ts, 800) + 32);
-    if (tw > 60) {
-      cRound(g, x - tw, (B - 38) / 2, tw, 38, 19, ev ? "#e6c57a" : null); if (!ev) { g.strokeStyle = "#e6c57a"; g.lineWidth = 2; g.stroke(); }
-      cText(g, cFit(g, tagTxt, tw - 24, ts, 800), x - tw / 2, B / 2 + 7, ts, 800, ev ? "#14161c" : "#e6c57a", "center");
-    }
-  }
-  if (CARD_SERIES) cText(g, CARD_SERIES, CARD.W - P, B + 30, 17, 700, CARD_C.sub, "right");
-  c.y = CARD.HEAD + 32;
-  if (!title) return;
-  cTitle(g, title, 190);
-  if (sub) cSummary(c, sub);
-}
-/* 첫 요약 박스: 왼쪽 금색 세로줄 + 한 줄 요약 (TrackApt의 "한 줄 요약") */
-function cSummary(c, text, color) {
-  var g = c.g, P = CARD.PAD, W = CARD.W - P * 2, h = 64;
-  cFont(g, 26, 600); if (g.measureText(text).width > W - 70) h = 100;
-  cBox(g, P, c.y, W, h, 16); cRound(g, P, c.y + 10, 6, h - 20, 3, CARD_C.gold);
-  if (h === 64) cText(g, cFit(g, text, W - 70, 26, 600), P + 32, c.y + 41, 26, 600, color || CARD_C.txt);
-  else cWrap(g, text, P + 32, c.y + 38, W - 70, 26, 600, color || CARD_C.txt, 34, 2);
-  c.y += h + 22;
-}
-/* 표지형 머리: 작은 문장 + 아주 큰 단어/숫자 (종이 위) */
-function cHero(c, tag, small, big, bigColor, sub, page, total) {
   var g = c.g, P = CARD.PAD;
-  cHead(c, tag, "", null, page, total);
-  cText(g, cFit(g, small, CARD.W - P * 2 - 200, 28, 700), P, 128, 28, 700, CARD_C.txt2);
-  var size = 84; while (size > 52 && cW(g, big, size, 900) > CARD.W - P * 2) size -= 4;
-  cText(g, big, P - 2, 214, size, 900, bigColor === CARD_C.up || bigColor === CARD_C.down ? bigColor : CARD_C.txt);
-  c.y = CARD.HEAD + 32;
+  if (CARD_UNIT === "코인") { if (typeof title === "string") title = title.replace(/종목/g, "코인"); if (sub) sub = String(sub).replace(/종목/g, "코인"); }
+  var m = String(tag || "").match(/^(.*?)\s*·\s*([0-9]{1,2}\.[0-9]{1,2}\([일월화수목금토]\)[^·]*)$/), tagTxt = m ? m[1] : tag, dateTxt = CARD_MKT && CARD_MKT.date ? CARD_MKT.date : m ? m[2] : "";
+  ulTop(g, { page: page ? page + (UL.pgOff || 0) : 0, total: total ? total + (UL.totAdd || 0) : 0, date: dateTxt, mkt: CARD_MKT ? { name: CARD_MKT.name, c: CARD_MKT.c } : null });
+  if (tagTxt) ulTxt(g, cTagKo(tagTxt), P, 132, CARD.W - P * 2, 25, 700, CARD_HI);
+  c.y = CARD.HEAD + 24;
+  if (!title) return;
+  c.title = title; if (UL.heads) UL.heads.push(Array.isArray(title) ? title.join(" ") : title);
+  cTitle(g, title, 190); g.fillStyle = CARD_C.txt; g.fillRect(P, CARD.HEAD, CARD.W - P * 2, 3);
+  if (sub) cSummary(c, sub); else c.y += 6;
+}
+/* 제목 아래 설명(기준·읽는 순서) */
+function cSummary(c, text, color) {
+  var g = c.g, P = CARD.PAD, W = CARD.W - P * 2, F = ulFit(g, [cPlain(text)], W, 84, 27, 22, 500, 1.42);
+  F.lines.slice(0, 3).forEach(function (l, i) { cText(g, l, P, c.y + 22 + i * F.lh, F.size, 500, color || CARD_C.sub); });
+  c.y += 22 + F.lines.length * F.lh + 4;
+}
+/* 큰 숫자·단어로 시작하는 장 */
+function cHero(c, tag, small, big, bigColor, sub, page, total) {
+  var g = c.g, P = CARD.PAD; cHead(c, String(tag || "").match(/·\s*[0-9]{1,2}\.[0-9]/) ? "·" + String(tag).replace(/^.*?·\s*(?=[0-9]{1,2}\.)/, " ") : "", "", null, page, total);
+  ulTxt(g, small, P, 138, CARD.W - P * 2, 31, 600, CARD_C.sub);
+  var size = 112; while (size > 52 && ulW(g, big, size, 900) > CARD.W - P * 2) size -= 4;
+  ulText(g, big, P - 2, 254, size, 900, bigColor === CARD_C.up || bigColor === CARD_C.down ? bigColor : CARD_C.txt); if (UL.heads) UL.heads.push(small + " " + big);
+  g.fillStyle = CARD_C.txt; g.fillRect(P, CARD.HEAD, CARD.W - P * 2, 3); c.y = CARD.HEAD + 24;
   if (sub) cSummary(c, sub);
 }
-/* 바닥 검정 띠: 출처·면책(왼쪽) + ↗ @uphill.lab(오른쪽 금색) */
 function cFoot(c, note, tipKey) {
-  if (tipKey && !c.noTip) cFill(c, CARD_TIP[tipKey]);
-  var g = c.g, P = CARD.PAD, F = CARD_FOOT, y0 = CARD.H - F;
-  g.fillStyle = CARD_C.black; g.fillRect(0, y0, CARD.W, F); g.fillStyle = CARD_C.gold; g.fillRect(0, y0, CARD.W, 3);
-  var txt = (/^출처:/.test(note || "") ? "" : "StockMind 자동 집계 · ") + (note || "종가 기준 · 투자 조언 아님").replace(/ · 투자 조언 아님$/, "") + " · 투자 권유 아님";
-  var bw = cW(g, "@uphill.lab", 22, 900);
-  cText(g, cFit(g, txt, CARD.W - P * 2 - bw - 70, 17, 600), P, y0 + F / 2 + 8, 17, 600, "#a9a291");
-  cMark(g, CARD.W - P, y0 + F / 2 + 9);
+  cFlush(); if (tipKey && !c.noTip) cFill(c, CARD_TIP[tipKey]);
+  ulFoot(c.g, (/^출처:/.test(note || "") ? "" : "StockMind 집계 · ") + (note || "종가 기준").replace(/ · 투자 조언 아님$/, ""), { H: CARD.H });
 }
-/* 우상향연구소 워드마크: 금색 마크 + @uphill.lab (바닥 오른쪽) */
-function cMark(g, rx, y) {
-  var w = cW(g, "@uphill.lab", 22, 900);
-  cBrandMark(g, rx - w - 38, y - 23, 28);
-  cText(g, "@uphill.lab", rx, y, 22, 900, "#e6c57a", "right");
+function cMark(g, rx, y) { cText(g, "@uphill.lab", rx, y, 23, 800, UL.C.gold, "right"); }
+/* 브리핑·채널·정기 묶음 앞뒤에 표지와 마무리를 붙인다. make: 카드 목록을 만드는 함수 */
+function ulDeckWrap(make, o) {
+  if (!o || !o.hook) return make();
+  var cover = ulCover(Object.assign({ H: CARD.H }, o)), list; UL.pgOff = 1; UL.totAdd = 2; UL.rowBuf = [];
+  try { list = make() || []; } finally { UL.pgOff = 0; UL.totAdd = 0; }
+  if (!list.length) { UL.cover = null; return list; }
+  cFlush(); var heads = UL.heads.slice(); if (typeof o.hook === "function") { var hk = o.hook(heads); UL.cover.o.hook = Array.isArray(hk) ? hk : [hk || (heads[0] || "")]; } ulCoverDone(list.length + 2); UL.heads = heads;
+  return [{ name: "0_표지", cv: cover }].concat(list, [{ name: "9_마무리", cv: ulClose(o.ask || "오늘 숫자 중 가장 의외였던 건 뭐였나요?", ["저장해 두고 내일 숫자와 비교해 보세요."], o.follow, CARD.H) }]);
 }
+/* 오늘 시장 표지 문장 — 지수와 '오른 종목 비율'이 어긋나면 그 어긋남을 앞에 세운다(사실만) */
+function cBriefHook(R) {
+  if (!R) return null; var t = R.uniTemp || R.temp || {}, i = (R.indexRow || [])[0], u = R.market === "coin" ? "코인" : "종목", off = !!R.marketWideOff || t.empty || !isFinite(t.upPct), up = off ? null : t.upPct, n10 = up == null ? 0 : Math.round(up * 10);
+  if (!i) return up == null ? null : ["오른 " + u + "은", "[[" + Math.round(up * 100) + "%]]였다"];
+  var p = cPct(i.ret), nm = i.name;
+  if (up == null) return [nbJosa(nm, "이/가") + " [[" + p + "]]", "오늘 시장에서 무슨 일이?"];
+  var ten = u + " 10개 중 ";
+  if (i.ret >= 0) return up < 0.55 ? [nm + " [[" + p + "]],", ten + "오른 건 [[" + n10 + "개]]"] : [nm + " [[" + p + "]],", ten + "[[" + n10 + "개]]가 올랐다"];
+  return up > 0.45 ? [nm + " [[" + p + "]],", "그래도 " + ten + "[[" + n10 + "개]]는 올랐다"] : [nm + " [[" + p + "]],", ten + "[[" + (10 - n10) + "개]]가 내렸다"];
+}
+function cChannelCover() { var R = typeof chState !== "undefined" ? chState.brief : null, h = cBriefHook(R); return h ? { small: cDate(Date.now()) + " 채널 정리", hook: h, sub: "간밤 미국 · 고점 대비 위치 · 자산 배분 · 닮은 과거까지 한 묶음", ask: "지금 비중, 그대로 두시나요?" } : null; }
+/* 정기·정책 묶음 표지: 묶음 안에서 가장 앞선 결론을 그대로 표지 문장으로 쓴다 */
+function cPerCover(kind) {
+  var S = PER_SETS[kind]; if (!S) return null; var w = null; try { w = perWindow(kind); } catch (e) {}
+  return { small: cTagKo(S.tag) + (w && w.txt ? " · " + String(w.txt).replace(/\s*\(.*\)$/, "") : ""), hook: function (H) { var a = H.filter(function (x) { return /볼 것/.test(x); })[0]; return S.mode ? H[0] : a || H[0]; }, sub: S.mode ? "지나간 " + (S.mode === "week" ? "한 주" : "한 달") + "를 자산 · 업종 · 종목 순서로 숫자만 정리했어요" : "일정 · 지금 위치 · 지난 흐름을 보고 미리 준비해요", ask: S.mode ? "가장 기억에 남는 움직임은 뭐였나요?" : "가장 신경 쓰이는 일정은 뭔가요?" };
+}
+function cBriefCover(R) { var h = cBriefHook(R), M = R && cMktInfo(R); return h ? { small: (M ? M.name + " 시장 · " + M.date : cDate((R && (R.asOfUs || R.asOfKr)) || Date.now()) + " 시장 정리"), hook: h, sub: "지수 · 업종 · 급등락 · 거래대금을 한 번에 넘겨 보는 오늘의 시장 정리", ask: "오늘 숫자 중 가장 의외였던 건 뭐였나요?" } : null; }
 /* 한 줄: [순위.] 이름(굵게) · 회색 부가 · 주가 | 오른쪽 큰 값 — 각 줄이 흰 박스 */
 function cRow(c, name, val, color, opt) {
-  opt = opt || {}; var g = c.g, P = CARD.PAD, W = CARD.W - P * 2, h = Math.max(56, (opt.h || 76));
-  var fs = h >= 76 ? 30 : h >= 64 ? 27 : 24, gap = h >= 64 ? 10 : 6, bh = h - gap;
-  cBox(g, P, c.y, W, bh, 14);
-  if (opt.hi) { cRound(g, P, c.y, W, bh, 14, "#fff7e4"); cRound(g, P, c.y + 8, 6, bh - 16, 3, CARD_C.gold); }
-  var by = c.y + bh * 0.5 + (opt.bar != null ? -6 : 0) + fs * 0.36;
-  var nx = P + 24 + (opt.hi ? 10 : 0);
-  if (opt.rank != null) { cText(g, opt.rank + ".", nx, by, fs, 800, CARD_C.txt); nx += cW(g, opt.rank + ".", fs, 800) + 10; }
-  var vf = fs + 6, vw = Math.max(opt.valW ? opt.valW * 0.8 : 0, cW(g, val, vf, 800));
-  cText(g, val, P + W - 24, by, vf, 800, color || CARD_C.txt, "right");
-  var right = P + W - 24 - vw - 22;
-  var metaParts = []; if (opt.mid) metaParts.push(opt.mid); if (opt.price) metaParts.push(opt.price);
-  var nameW = cW(g, name, fs, 700), meta = metaParts.join(" · "), ms = Math.max(18, fs - 8);
-  var avail = right - nx;
-  if (meta && nameW + 14 + cW(g, meta, ms, 500) <= avail) {   // 한 줄: 이름 + 회색 부가
-    cText(g, name, nx, by, fs, 700, CARD_C.txt);
-    cText(g, meta, nx + nameW + 14, by, ms, 500, CARD_C.sub);
-  } else if (meta && bh >= 66) {                                  // 두 줄: 이름 / 회색 부가
-    cText(g, cFit(g, name, avail, fs - 2, 700), nx, c.y + bh * 0.5 - 2, fs - 2, 700, CARD_C.txt);
-    cText(g, cFit(g, meta, avail, ms, 500), nx, c.y + bh * 0.5 + ms + 6, ms, 500, CARD_C.sub);
-  } else {
-    cText(g, cFit(g, name + (meta ? "  " + meta : ""), avail, fs, 700), nx, by, fs, 700, CARD_C.txt);
-  }
-  if (opt.bar != null) {
-    var bw = Math.max(6, Math.min(1, Math.abs(opt.bar)) * (avail));
-    cRound(g, nx, c.y + bh - 16, avail, 6, 3, CARD_C.soft); cRound(g, nx, c.y + bh - 16, bw, 6, 3, color || CARD_C.gold);
-  }
+  opt = opt || {}; var g = c.g, P = CARD.PAD, W = CARD.W - P * 2, h = Math.max(50, (opt.h || 76)), rh = h - 6, cy = c.y + rh / 2, fs = Math.min(36, Math.max(25, Math.round(h * 0.38))), ms = Math.min(25, Math.max(20, fs - 8)), v = ulNum(val);
+  if (UL.rowBuf && v != null) UL.rowBuf.push({ l: cPlain(String(name)), v: v, txt: String(val) });
+  if (opt.hi) { cRound(g, P - 14, c.y, W + 28, rh, 12, UL.C.goldSoft); }
+  else if (opt.bar != null) { g.fillStyle = color === CARD_C.up ? UL.C.upSoft : color === CARD_C.down ? UL.C.downSoft : UL.C.panel; g.fillRect(P, c.y, Math.max(8, Math.min(1, Math.abs(opt.bar)) * W), rh); }
+  else { g.fillStyle = CARD_C.line; g.fillRect(P, c.y + h - 3, W, 2); }
+  var nx = P + (opt.bar != null && !opt.hi ? 14 : 0), by = cy + fs * 0.36;
+  if (opt.rank != null) { cText(g, String(opt.rank), nx, by, fs - 3, 800, opt.rank <= 3 ? CARD_HI : UL.C.mute); nx += Math.max(38, cW(g, String(opt.rank), fs - 3, 800) + 16); }
+  var vf = Math.min(44, fs + 7), vw = Math.max(opt.valW ? opt.valW * 0.8 : 0, ulW(g, val, vf, 800)); ulText(g, val, P + W - (opt.bar != null ? 10 : 0), cy + vf * 0.36, vf, 800, color || CARD_C.txt, "right");
+  var avail = P + W - vw - 32 - nx, meta = [opt.mid, opt.price].filter(Boolean).join(" · "), nw = ulW(g, name, fs, 700);
+  if (meta && h >= 94) { ulTxt(g, name, nx, cy - 4, avail, fs, 700, CARD_C.txt); ulTxt(g, meta, nx, cy + ms + 7, avail, ms, 500, CARD_C.sub); }
+  else if (meta && nw + 16 + cW(g, meta, ms, 500) <= avail) { ulText(g, name, nx, by, fs, 700, CARD_C.txt); cText(g, meta, nx + nw + 16, by - 1, ms, 500, CARD_C.sub); }
+  else if (meta && nw < avail * 0.6) { ulText(g, name, nx, by, fs, 700, CARD_C.txt); ulTxt(g, meta, nx + nw + 16, by - 1, avail - nw - 16, ms, 500, CARD_C.sub); }
+  else ulTxt(g, name, nx, by, avail, fs, 700, CARD_C.txt);
   c.y += h + (opt.gap || 0);
 }
 function cColHead(c, cols) { cols.forEach(function (x) { cText(c.g, x[0], x[1] - 24, c.y + 4, 22, 700, CARD_C.sub, "right"); }); c.y += 16; }
-function cTiles(c, tiles) {   // 2×N 숫자 타일 (흰 박스)
-  var g = c.g, P = CARD.PAD, W = CARD.W - P * 2, gap = 18, tw = (W - gap) / 2, th = 170;
+function cTiles(c, tiles) {   // 2×N 숫자 타일
+  var g = c.g, P = CARD.PAD, W = CARD.W - P * 2, gap = 16, tw = (W - gap) / 2, th = 170;
   tiles.forEach(function (t, i) {
-    var x = P + (i % 2) * (tw + gap), y = c.y + Math.floor(i / 2) * (th + gap);
-    cBox(g, x, y, tw, th, 18);
-    cText(g, t.v, x + 28, y + 76, 50, 800, t.color || CARD_C.navy);
-    cWrap(g, t.l, x + 28, y + 118, tw - 56, 23, 500, CARD_C.txt2, 30, 2);
+    var x = P + (i % 2) * (tw + gap), y = c.y + Math.floor(i / 2) * (th + gap); cBox(g, x, y, tw, th, 14);
+    ulTxt(g, t.v, x + 28, y + 82, tw - 50, 62, 800, t.color || CARD_C.navy); var F = ulFit(g, [String(t.l)], tw - 56, 62, 25, 21, 500, 1.25); F.lines.slice(0, 2).forEach(function (l, k) { cText(g, l, x + 28, y + 122 + k * F.lh, F.size, 500, CARD_C.sub); });
   });
   c.y += Math.ceil(tiles.length / 2) * (th + gap);
 }
 /* 표: head=["구분","10년",...], rows=[["2천만원 이하","2.85%",...],...]. 첫 열은 왼쪽 정렬·굵게, 나머지는 가운데. [[..]]는 금색 강조. opt: {w:[비율...], rowH, fs, hi:[행번호]} */
 function cTable(c, head, rows, opt) {
-  opt = opt || {}; var g = c.g, P = CARD.PAD, W = CARD.W - P * 2, n = head.length;
-  var ratio = opt.w || head.map(function (_, i) { return i === 0 ? 1.6 : 1; }), sum = ratio.reduce(function (a, b) { return a + b; }, 0);
-  var cw = ratio.map(function (r) { return W * r / sum; }), rh = opt.rowH || 58, fs = opt.fs || 24, hh = rh;
-  var total = hh + rows.length * rh;
-  cBox(g, P, c.y, W, total, 16);
-  g.save(); g.beginPath(); cRound(g, P, c.y, W, total, 16, null); g.clip();
-  g.fillStyle = CARD_STYLE === "event" ? CARD_C.black : CARD_C.navy; g.fillRect(P, c.y, W, hh);
-  var x = P;
-  head.forEach(function (h, i) { cText(g, h, i === 0 ? x + 22 : x + cw[i] / 2, c.y + hh / 2 + fs * 0.36, fs - 2, 800, CARD_C.gold2, i === 0 ? "left" : "center"); x += cw[i]; });
+  opt = opt || {}; var g = c.g, P = CARD.PAD, W = CARD.W - P * 2, n = head.length, ratio = opt.w || head.map(function (_, i) { return i === 0 ? 1.6 : 1; }), sum = ratio.reduce(function (a, b) { return a + b; }, 0);
+  var cw = ratio.map(function (r) { return W * r / sum; }), rh = opt.rowH || 58, fs = Math.max(opt.fs || 26, 24), hh = Math.min(rh, 58), x = P;
+  head.forEach(function (h, i) { ulTxt(g, h, i === 0 ? x : x + cw[i] - 6, c.y + hh / 2 + 9, cw[i] - 14, Math.max(22, fs - 3), 700, CARD_C.sub, i === 0 ? "left" : "right"); x += cw[i]; });
+  g.fillStyle = CARD_C.txt; g.fillRect(P, c.y + hh - 2, W, 3);
   rows.forEach(function (r, ri) {
-    var y = c.y + hh + ri * rh;
-    if (ri % 2) { g.fillStyle = "#f8f5ee"; g.fillRect(P, y, W, rh); }
-    if (opt.hi && opt.hi.indexOf(ri) >= 0) { g.fillStyle = CARD_C.goldDim; g.fillRect(P, y, W, rh); }
-    x = P;
-    r.forEach(function (v, i) {
-      var txt = cFit(g, cPlain(String(v)), cw[i] - 24, fs, i === 0 ? 700 : 600), gold = /\[\[/.test(String(v));
-      cText(g, txt, i === 0 ? x + 22 : x + cw[i] / 2, y + rh / 2 + fs * 0.36, fs, i === 0 ? 700 : 600, gold ? CARD_C.warmTxt : i === 0 ? CARD_C.txt : CARD_C.txt2, i === 0 ? "left" : "center");
-      x += cw[i];
-    });
-    g.strokeStyle = CARD_C.line; g.lineWidth = 1; g.beginPath(); g.moveTo(P, y + rh); g.lineTo(P + W, y + rh); g.stroke();
+    var y = c.y + hh + ri * rh; if (opt.hi && opt.hi.indexOf(ri) >= 0) cRound(g, P - 14, y + 3, W + 28, rh - 6, 10, UL.C.goldSoft); x = P;
+    r.forEach(function (v, i) { var gold = /\[\[/.test(String(v)), t = cPlain(String(v)), col = i && /^[+▲]/.test(t) ? CARD_C.up : i && /^[-▼−]\S/.test(t) ? CARD_C.down : CARD_C.txt; ulTxt(g, t, i === 0 ? x : x + cw[i] - 6, y + rh / 2 + fs * 0.36, cw[i] - 14, fs, i === 0 || gold ? 700 : 600, gold ? CARD_C.warmTxt : col, i === 0 ? "left" : "right"); x += cw[i]; });
+    g.fillStyle = CARD_C.line; g.fillRect(P, y + rh - 1, W, 2);
   });
-  g.restore();
-  c.y += total + 22;
+  c.y += hh + rows.length * rh + 22;
 }
 /* 글머리 목록 박스 (정책 카드의 '추가 조건' 등) */
 function cBullets(c, title, items, opt) {
@@ -296,67 +241,67 @@ function cBullets(c, title, items, opt) {
   lines.forEach(function (l) { cText(g, "•", P + 28, y + fs, fs, 800, CARD_C.gold); cWrap(g, l.t, P + 56, y + fs, W - 90, fs, 500, CARD_C.txt2, lh, l.n); y += l.n * lh + 8; });
   c.y += h + 22;
 }
-function cWrapCount(g, s, maxW, size, weight) { cFont(g, size, weight); var n = 1, line = "", ch = String(s).split(""); for (var i = 0; i < ch.length; i++) { var t = line + ch[i]; if (g.measureText(t).width > maxW && line) { n++; line = ch[i]; } else line = t; } return n; }
+function cWrapCount(g, s, maxW, size, weight) { return cWrapLines(g, s, maxW, size, weight).length; }
 /* ---------- 한눈에 보는 판 도구 (v8.9) ---------- */
 /* 가로 막대 + 기준선(점선) + 오른쪽 큰 값 */
 function cBarH(c, label, sub, pct, ref, refLabel, valTxt) {
   var g = c.g, P = CARD.PAD, W = CARD.W - P * 2, y = c.y, v = Math.round(pct * 1000) / 10;
-  cText(g, label, P, y + 34, 28, 800, CARD_C.txt); cText(g, sub, P + cW(g, label, 28, 800) + 12, y + 34, 20, 500, CARD_C.sub);
-  cText(g, valTxt || (v.toFixed(1) + "%"), P + W, y + 40, 46, 800, CARD_C.warmTxt, "right");
+  cText(g, label, P, y + 34, 28, 800, CARD_C.txt); cText(g, sub, P + cW(g, label, 28, 800) + 12, y + 34, 23, 500, CARD_C.sub);
+  ulText(g, valTxt || (v.toFixed(1) + "%"), P + W, y + 42, 56, 800, CARD_C.txt, "right");
   var ty = y + 58, th = 30;
-  cRound(g, P, ty, W, th, 8, "#e9e4d8"); cRound(g, P, ty, Math.max(8, W * Math.min(1, pct)), th, 8, CARD_C.gold2);
-  if (ref != null) { var rx = P + W * ref; g.save(); g.setLineDash([6, 6]); g.strokeStyle = "#444"; g.lineWidth = 3; g.beginPath(); g.moveTo(rx, ty - 8); g.lineTo(rx, ty + th + 8); g.stroke(); g.restore(); cText(g, refLabel || "", rx + 10, ty + th / 2 + 7, 19, 600, "#444"); }
+  g.fillStyle = CARD_C.soft; g.fillRect(P, ty, W, th); g.fillStyle = CARD_C.gold; g.fillRect(P, ty, Math.max(8, W * Math.min(1, pct)), th);
+  if (ref != null) { var rx = P + W * ref; g.save(); g.setLineDash([6, 6]); g.strokeStyle = "#444"; g.lineWidth = 3; g.beginPath(); g.moveTo(rx, ty - 8); g.lineTo(rx, ty + th + 8); g.stroke(); g.restore(); cText(g, refLabel || "", rx + 10, ty + th / 2 + 8, 22, 600, "#2b3038"); }
   c.y = ty + th + 34;
 }
 /* 작은 가로 막대 (한 줄: 라벨 · 부가 · 막대 · 값) — 분포 같은 여러 줄용 */
 function cBarHS(c, label, sub, pct, valTxt) {
   var g = c.g, P = CARD.PAD, W = CARD.W - P * 2, y = c.y, lw = 300;
-  cText(g, label, P, y + 30, 23, 800, CARD_C.txt); cText(g, sub, P, y + 56, 18, 500, CARD_C.sub);
+  cText(g, cFit(g, label, lw - 16, 25, 700), P, y + 32, 25, 700, CARD_C.txt); cText(g, sub, P, y + 60, 21, 500, CARD_C.sub);
   var bx = P + lw, bw = W - lw - 130;
-  cRound(g, bx, y + 22, bw, 26, 6, "#e9e4d8"); cRound(g, bx, y + 22, Math.max(6, bw * Math.min(1, pct)), 26, 6, CARD_C.gold2);
-  cText(g, valTxt, P + W, y + 44, 30, 800, CARD_C.warmTxt, "right");
+  g.fillStyle = CARD_C.box; g.fillRect(bx, y + 16, bw, 34); g.fillStyle = pct >= 0.999 ? CARD_C.gold : "#c9cdd4"; g.fillRect(bx, y + 16, Math.max(6, bw * Math.min(1, pct)), 34);
+  ulText(g, valTxt, P + W, y + 46, 36, 800, CARD_C.txt, "right");
   c.y = y + 74;
 }
 /* 읽는 법 상자 (회색) — 제목 줄 + 본문 */
 function cHow(c, title, text) {
   var g = c.g, P = CARD.PAD, W = CARD.W - P * 2, n = cWrapCount(g, text, W - 56, 22, 500), h = 44 + n * 31 + 22;
   if (c.y + h > CARD.H - 96) { n = Math.max(1, Math.floor((CARD.H - 96 - c.y - 66) / 31)); h = 44 + n * 31 + 22; if (n < 1) return; }
-  cRound(g, P, c.y, W, h, 14, "#ece8df"); cText(g, title, P + 28, c.y + 36, 22, 800, CARD_C.txt);
+  cRound(g, P, c.y, W, h, 14, CARD_C.box); cText(g, title, P + 28, c.y + 38, 24, 800, CARD_C.txt);
   cWrap(g, text, P + 28, c.y + 70, W - 56, 22, 500, CARD_C.txt2, 31, n);
   c.y += h + 18;
 }
 /* 저울형 비교: 왼쪽 큰 숫자(초록) · 가운데 비율 막대(가운데 점선) · 오른쪽 큰 숫자(빨강) — 칸 채우기 대신 (v9.1) */
 function cCompare2(c, a, b) {
   var g = c.g, P = CARD.PAD, W = CARD.W - P * 2, y = c.y, tot = Math.max(1, a.v + b.v), p = a.v + b.v ? a.v / tot : 0.5;
-  cText(g, String(a.v), P, y + 84, 96, 800, "#2e7d4f"); cText(g, a.l, P, y + 118, 22, 700, "#2e7d4f"); cText(g, a.s, P, y + 146, 19, 500, CARD_C.txt2);
-  cText(g, String(b.v), P + W, y + 84, 96, 800, "#b4342b", "right"); cText(g, b.l, P + W, y + 118, 22, 700, "#b4342b", "right"); cText(g, b.s, P + W, y + 146, 19, 500, CARD_C.txt2, "right");
+  cText(g, String(a.v), P, y + 84, 96, 800, CARD_C.up); cText(g, a.l, P, y + 118, 22, 700, CARD_C.up); cText(g, a.s, P, y + 148, 21, 500, CARD_C.sub);
+  cText(g, String(b.v), P + W, y + 84, 96, 800, CARD_C.down, "right"); cText(g, b.l, P + W, y + 118, 22, 700, CARD_C.down, "right"); cText(g, b.s, P + W, y + 148, 21, 500, CARD_C.sub, "right");
   var lw = Math.max(cW(g, String(a.v), 96, 800), cW(g, a.l, 22, 700), cW(g, a.s, 19, 500)), rw = Math.max(cW(g, String(b.v), 96, 800), cW(g, b.l, 22, 700), cW(g, b.s, 19, 500));
   var bx = P + lw + 30, bw = W - lw - rw - 60, by = y + 60;
-  if (bw > 120) { cRound(g, bx, by, bw, 22, 11, "#b4342b"); cRound(g, bx, by, Math.max(0, bw * p), 22, 11, "#2e7d4f"); g.save(); g.setLineDash([6, 6]); g.strokeStyle = "rgba(0,0,0,0.45)"; g.lineWidth = 3; g.beginPath(); g.moveTo(bx + bw / 2, by - 10); g.lineTo(bx + bw / 2, by + 32); g.stroke(); g.restore(); cText(g, Math.round(p * 100) + " : " + Math.round((1 - p) * 100), bx + bw / 2, by + 62, 20, 600, CARD_C.sub, "center"); }
+  if (bw > 120) { cRound(g, bx, by, bw, 22, 11, CARD_C.down); cRound(g, bx, by, Math.max(0, bw * p), 22, 11, CARD_C.up); g.save(); g.setLineDash([6, 6]); g.strokeStyle = "rgba(0,0,0,0.45)"; g.lineWidth = 3; g.beginPath(); g.moveTo(bx + bw / 2, by - 10); g.lineTo(bx + bw / 2, by + 32); g.stroke(); g.restore(); cText(g, Math.round(p * 100) + " : " + Math.round((1 - p) * 100), bx + bw / 2, by + 62, 20, 600, CARD_C.sub, "center"); }
   c.y = y + 170;
 }
 /* 두 줄 목록 (좌/우) — 왼쪽 색 띠 + 이름 + 회색 부가 (v9.1) */
 function cTwoLists(c, L, R) {
   var g = c.g, P = CARD.PAD, W = CARD.W - P * 2, gap = 24, cw = (W - gap) / 2, y0 = c.y, maxY = c.y;
-  [[L, P, "#2e7d4f"], [R, P + cw + gap, "#b4342b"]].forEach(function (k) {
+  [[L, P, CARD_C.up], [R, P + cw + gap, CARD_C.down]].forEach(function (k) {
     var lst = k[0], x = k[1], y = y0, col = k[2];
     cText(g, lst.title, x, y + 22, 21, 800, col); y += 34;
     if (lst.head) { cText(g, cFit(g, lst.head, cw, 16, 500), x, y + 14, 16, 500, CARD_C.sub); y += 24; }
     if (!lst.items.length) { cText(g, "해당 없음", x + 14, y + 26, 20, 500, CARD_C.sub); y += 40; }
-    lst.items.forEach(function (it) { cRound(g, x, y + 6, 5, 50, 2, col); cText(g, cFit(g, it[0], cw - 20, 23, 800), x + 16, y + 28, 23, 800, CARD_C.txt); cText(g, cFit(g, it[1] + " · " + it[2], cw - 20, 17, 500), x + 16, y + 52, 17, 500, CARD_C.txt2); y += 64; });
+    lst.items.forEach(function (it) { cRound(g, x, y + 6, 5, 50, 2, col); cText(g, cFit(g, it[0], cw - 20, 26, 700), x + 16, y + 28, 26, 700, CARD_C.txt); cText(g, cFit(g, it[1] + " · " + it[2], cw - 20, 20, 500), x + 16, y + 55, 20, 500, CARD_C.sub); y += 66; });
     if (y > maxY) maxY = y;
   });
   c.y = maxY + 10;
 }
 /* 남은 공간에 n줄이 들어가도록 행 높이 계산 (note=true면 하단 안내 한 줄 자리 확보) */
-function cH(c, n, max, note, extra) { return Math.max(56, Math.min(max, Math.floor((CARD.H - (note ? 150 : 100) - c.y - (extra || 0)) / Math.max(1, n)))); }
-function cNote(c, s) { var g = c.g, P = CARD.PAD; c.hasNote = true; cWrap(g, s, P, CARD.H - 118, CARD.W - P * 2, 22, 500, CARD_C.txt2, 30, 2); }
+function cH(c, n, max, note, extra) { return Math.max(50, Math.min(Math.round(max * 1.12), Math.floor((CARD.H - (note ? 172 : 100) - c.y - (extra || 0)) / Math.max(1, n)))); }
+function cNote(c, s) { var g = c.g, P = CARD.PAD; c.hasNote = true; var F = ulFit(g, [cPlain(s)], CARD.W - P * 2, 66, 23, 20, 500, 1.36), y = CARD.H - 98 - (F.lines.length - 1) * F.lh; F.lines.forEach(function (l, i) { cText(g, l, P, y + i * F.lh, F.size, 500, CARD_C.sub); }); }
 function cPara(c, s) { var g = c.g, P = CARD.PAD, W = CARD.W - P * 2; var y1 = cWrap(g, s, P + 28, c.y + 44, W - 56, 25, 500, CARD_C.txt2, 36, 3); cBox(g, P, c.y + 6, W, y1 - c.y + 4, 16); cWrap(g, s, P + 28, c.y + 44, W - 56, 25, 500, CARD_C.txt2, 36, 3); c.y = y1 + 26; }
 function cLabel(c, s, color) { cText(c.g, s, CARD.PAD + 4, c.y + 28, 24, 800, color && color !== CARD_C.txt2 && color !== CARD_C.gold ? color : CARD_C.navy); c.y += 40; }
 function cBar(c, pct, h) {   // 금색 진행 막대
   var g = c.g, P = CARD.PAD, W = CARD.W - P * 2; h = h || 16;
-  cRound(g, P, c.y, W, h, 8, "#e3ddd0");
-  var lg = g.createLinearGradient(P, 0, P + W, 0); lg.addColorStop(0, "#b08d3e"); lg.addColorStop(1, CARD_C.gold2);
+  cRound(g, P, c.y, W, h, 8, CARD_C.soft);
+  var lg = g.createLinearGradient(P, 0, P + W, 0); lg.addColorStop(0, CARD_C.gold2); lg.addColorStop(1, CARD_C.gold2);
   cRound(g, P, c.y, Math.max(h, W * Math.max(0, Math.min(1, pct))), h, 8, lg);
   c.y += h;
 }
@@ -382,12 +327,8 @@ var CARD_TIP = {
   "mind": ["4글자 읽는 법", "P 지키기 · G 불리기  /  D 숫자 · S 이야기  /  C 침착 · R 민감  /  L 장기 · T 타이밍. 정답 유형은 없어요. 내 성향의 약점을 아는 게 핵심이에요."]
 };
 function cFill(c, tip) {
-  var g = c.g, P = CARD.PAD, W = CARD.W - P * 2, bottom = CARD.H - (c.hasNote ? 150 : 96), top = c.y + 6;
-  function nLines(txt) {
-    cFont(g, 23, 500); var n = 0, line = "", ch = txt.split("");
-    for (var i = 0; i < ch.length; i++) { var t = line + ch[i]; if (g.measureText(t).width > W - 64 && line) { n++; line = ch[i]; } else line = t; }
-    return n + 1;
-  }
+  var g = c.g, P = CARD.PAD, W = CARD.W - P * 2, bottom = CARD.H - (c.hasNote ? 172 : 104), top = c.y + 6;
+  function nLines(txt) { return cWrapLines(g, txt, W - 56, 23, 500).length; }
   if (tip && bottom - top >= 110) {
     var sent = tip[1].match(/[^.!?]+[.!?]?\s*/g) || [tip[1]], pick = null;
     for (var k = sent.length; k >= 1 && !pick; k--) {
@@ -397,7 +338,7 @@ function cFill(c, tip) {
     if (pick) {
       var by = top;   // 본문 바로 아래에 붙이고, 남는 공간은 아래 장식으로
       cBox(g, P, by, W, pick.bh, 16);
-      cText(g, "알아두면 좋은 점", P + 28, by + 42, 23, 800, CARD_C.warmTxt);
+      cText(g, tip[0], P + 28, by + 42, 24, 800, CARD_C.txt);
       cWrap(g, pick.txt, P + 28, by + 80, W - 56, 23, 500, CARD_C.txt2, 33, pick.L);
       top = by + pick.bh + 18;
     }
@@ -778,7 +719,7 @@ function cardsChannel() {
   cmp.forEach(function (x) {
     var a = x.res[2], b = x.res[3], gg = c.g, now = x.key === plan.key, y0 = c.y;
     cBox(gg, P, y0, W, ch - 10, 14);
-    if (now) { cRound(gg, P, y0, W, ch - 10, 14, "#fff7e4"); cRound(gg, P, y0 + 8, 6, ch - 26, 3, CARD_C.gold); }
+    if (now) { cRound(gg, P, y0, W, ch - 10, 14, UL.C.goldSoft); cRound(gg, P, y0 + 8, 6, ch - 26, 3, CARD_C.gold); }
     var lx0 = P + 24 + (now ? 10 : 0);
     cText(gg, x.label, lx0, y0 + 42, 30, 800, CARD_C.txt);
     if (now) { var lw = cW(gg, x.label, 30, 800); cRound(gg, lx0 + lw + 12, y0 + 18, 58, 30, 15, CARD_C.gold); cText(gg, "지금", lx0 + lw + 41, y0 + 40, 19, 800, "#fff", "center"); }
@@ -813,7 +754,8 @@ function cardsChannel() {
 /* ---------- 미리보기·저장 ---------- */
 function cardsOpen(kind) {
   var make0 = kind === "brief" ? cardsBrief : cardsChannel;
-  var make = function () {   // 맨 앞에 '오늘의 핵심 이슈 5' 표지 카드
+  var make = function () { return ulDeckWrap(make1, kind === "brief" ? cBriefCover(briefState.result) : cChannelCover()); };
+  var make1 = function () {   // 맨 앞에 '오늘의 핵심 이슈 5' 표지 카드
     CARD_STYLE = kind === "brief" ? "event" : "regular";   // 오늘의 브리핑(전일 정리)은 이벤트성 → 검정 머리, 채널 자료는 정기 → 남색 머리
     CARD_SERIES = kind === "brief" ? "DAILY · 전일 정리" : "CHANNEL · " + cDate(Date.now());
     CARD_UNIT = kind === "brief" && briefState.market === "coin" ? "코인" : "";
