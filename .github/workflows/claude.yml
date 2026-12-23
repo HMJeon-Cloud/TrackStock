@@ -1,5 +1,5 @@
-# Claude 실행기 (v17.10) — 앱에서 부탁한 AI 작업을 'API가 아니라 내 Claude 구독'으로 처리합니다
-#   언제 도나: 앱에서 버튼을 누르면 앱이 자동으로 켭니다(Vercel의 GH_TOKEN 필요). 여기서 [Run workflow]로 직접 켜도 됩니다(연결 시험도 됩니다).
+# Claude 실행기 (v18.00) — 앱에서 부탁한 AI 작업을 'API가 아니라 내 Claude 구독'으로 처리합니다
+#   언제 도나: ① 앱에서 버튼을 누르면 바로(Vercel에 GH_TOKEN을 넣어 둔 경우)  ② 30분마다 기다리는 일이 있는지 보고, 있을 때만(없으면 몇 초 만에 끝)  ③ 여기서 [Run workflow]
 #   매일 자동 작업(daily.yml)은 실행기를 스스로 함께 켜므로 이 파일과 상관없이 돌아갑니다.
 #   필요한 비밀값(Settings > Secrets and variables > Actions):
 #     CLAUDE_CODE_OAUTH_TOKEN — PC에서 `claude setup-token`을 실행해 나온 값 (1년 유효)
@@ -7,6 +7,8 @@
 name: Claude 실행기
 on:
   workflow_dispatch:
+  schedule:
+    - cron: "11,41 0-15,22,23 * * *"   # 한국 07:11 ~ 다음 날 00:41, 30분마다 (GitHub 사정에 따라 몇 분 늦을 수 있습니다)
 concurrency:
   group: claude-worker
   cancel-in-progress: false
@@ -16,16 +18,29 @@ jobs:
   run:
     runs-on: ubuntu-latest
     timeout-minutes: 330
+    env:
+      SITE_URL: https://track-stock-tau.vercel.app
     steps:
+      - name: 기다리는 일 확인
+        id: q
+        if: github.event_name == 'schedule'
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          n=$(curl -sS -m 30 -X POST "$SITE_URL/api/channel?op=wk" -H "authorization: Bearer $CRON_SECRET" -H "content-type: application/json" -d '{"peek":1}' | sed -n 's/.*"wait":\([0-9]*\).*/\1/p' || true)
+          echo "기다리는 일 ${n:-0}건"; echo "n=${n:-0}" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v5
+        if: github.event_name != 'schedule' || steps.q.outputs.n != '0'
       - uses: actions/setup-node@v5
+        if: github.event_name != 'schedule' || steps.q.outputs.n != '0'
         with:
           node-version: 22
       - name: Claude Code 준비
+        if: github.event_name != 'schedule' || steps.q.outputs.n != '0'
         run: npm install -g --no-audit --no-fund "@anthropic-ai/claude-code@^2.1.354"   # Opus 5.6은 2.1.354 이상에서만 됩니다
       - name: 작업 처리
+        if: github.event_name != 'schedule' || steps.q.outputs.n != '0'
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
-          SITE_URL: https://track-stock-tau.vercel.app
         run: node scripts/claude-worker.mjs

@@ -1,4 +1,4 @@
-# 매일 자동 작업 (v17.10) — 시세 확인 → 시장·세계 정리 → 브리핑·편성 → 카드 → 업로드 글까지
+# 매일 자동 작업 (v18.00) — 시세 확인 → 시장·세계 정리 → 브리핑·편성 → 리포트 → 카드 → 업로드 글 → 순위 → 본질·변수 → 종목 분석 → 일정 → 구루 → 실적까지
 #   결과는 앱의 '만들기 > 오늘 결과'에서 봅니다. 켜고 끄기도 앱의 [설정]에서 하면 됩니다.
 #   AI 작업은 API가 아니라 내 Claude 구독으로 합니다 — 로봇이 Claude Code를 같이 켜서 처리합니다.
 #   필요한 비밀값: CRON_SECRET(이미 등록된 값) · CLAUDE_CODE_OAUTH_TOKEN(PC에서 `claude setup-token`을 실행해 나온 값, 1년 유효)
@@ -9,6 +9,8 @@ on:
     - cron: "13 22 * * *"    # 한국 07:13 아침 — 미국 마감 · 세계 · 브리핑 · 카드
     - cron: "17 0 * * *"     # 한국 09:17 코인 — 코인 하루 마감 뒤
     - cron: "7 9 * * 1-5"    # 한국 18:07 평일 — 국내 마감 (외국인·기관 수급이 저녁에 확정돼서 이 시각)
+    - cron: "52 22 * * *"    # 한국 07:52 — 07:13 예약이 빠졌을 때만 대신 돕니다(이미 끝났으면 바로 종료)
+    - cron: "49 9 * * 1-5"   # 한국 18:49 평일 — 18:07 예약이 빠졌을 때만 대신 돕니다
   workflow_dispatch:
     inputs:
       slot:
@@ -25,10 +27,11 @@ concurrency:
   cancel-in-progress: false
 permissions:
   contents: read
+  actions: write    # 예약이 60일 뒤 저절로 꺼지지 않게 '사용' 상태를 다시 눌러 두는 데만 씁니다
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 200
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -50,3 +53,9 @@ jobs:
           FORCE: ${{ inputs.force }}
           CRON: ${{ github.event.schedule }}
         run: node robot.mjs
+      - name: 예약 유지
+        if: always() && github.event_name == 'schedule'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: for w in daily.yml claude.yml secpr.yml sec13f.yml; do gh workflow enable "$w" --repo "$GITHUB_REPOSITORY" || true; done
