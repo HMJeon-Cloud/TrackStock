@@ -473,7 +473,7 @@ function nbTodayDeck() {
   var nums = R.numbers || [], sale = nums[0], ath = nums[1];
   if (sale && ath) mods.push({ score: ((ath.list || []).length >= 8 ? 2.5 : 0) + ((sale.list || []).length / Math.max(1, R.count) > 0.5 ? 2.5 : 1), key: "numbers", draw: function (c, n, pg, total) {
     var athN = (ath.list || []).length, saleN = (sale.list || []).length;
-    nbTop(c, n, athN >= 8 ? ["신고가 근처 종목이 [[" + athN + "개]].", "", "신고가가 늘어나는 날은 시장이 넓게 강한 날이 많았다. '너무 올랐다'는 말도 같이 늘어난다."] : ["세일 중인 종목 [[" + saleN + "개]] / " + R.count + ".", "", "52주 고점보다 20% 넘게 싼 종목이 " + Math.round(saleN / Math.max(1, R.count) * 100) + "%. 싸다는 사실과 바닥은 다르다."], pg, total);
+    nbTop(c, n, athN >= 8 ? ["신고가 근처 종목이 [[" + athN + "개]].", "", "신고가가 늘어나는 날은 시장이 넓게 강한 날이 많았다. '너무 올랐다'는 말도 같이 늘어난다."] : ["세일 중인 종목 [[" + saleN + "개]].", "", "52주 고점보다 20% 넘게 싼 종목이 " + Math.round(saleN / Math.max(1, saleN, parseInt(String((sale && sale.n) || "").replace(/[^\d]/g, ""), 10) || R.count) * 100) + "%. 싸다는 사실과 바닥은 다르다."], pg, total);
     nbBody(c, "숫자 넷으로 보는 시장 위치", "세일 중 · 신고가 근처 · 20일선 위 · 공포지수");
     var lbl = ["세일 중 (고점 -20%↓)", "신고가 근처", "20일선 위 비율", "공포지수 VIX"], four = nums.slice(0, 4);
     while (four.length < 4) four.push({ v: vix ? vix.last.toFixed(1) : "-", l: "VIX" });

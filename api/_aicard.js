@@ -83,7 +83,7 @@ const joinLines = (b, n, w, max) => (Array.isArray(b.lines) ? b.lines : []).slic
 export async function aiHandler(req, res) {
   res.setHeader("Cache-Control", "no-store");
   const rc = redisConf(), day = "sm:ai:" + new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10), max = +(process.env.AI_DAILY_MAX || 60), q = await useQueue(rc);
-  if (req.method !== "POST") { let used = 0; try { if (rc) used = +(await redisCmd(rc, ["GET", day])) || 0; } catch (e) {} return res.status(200).json({ ok: true, ai: q || !!process.env.ANTHROPIC_API_KEY, model: q ? "내 Claude" : "Claude API", fallback: "", imgModel: "Claude 그림(SVG)", used, max }); }
+  if (req.method !== "POST") { let used = 0; try { if (rc) used = +(await redisCmd(rc, ["GET", day])) || 0; } catch (e) {} return res.status(200).json({ ok: true, ai: q, model: "내 Claude", fallback: "", imgModel: "Claude 그림(SVG)", used, max }); }
   let b = req.body; if (typeof b === "string") { try { b = JSON.parse(b); } catch (e) { b = {}; } } b = b || {};
   const J = (o) => res.status(200).json(o), bad = (r) => res.status(400).json({ ok: false, reason: r });
   if (/^(plan|deck|insight)$/.test(b.mode) && !joinLines(b, 1, 10, 100)) return bad("NO_LINES");

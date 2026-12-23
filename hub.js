@@ -88,9 +88,9 @@ function hubSplitParas(paras) {
 }
 function hubTextFill(c, d) {
   /* v17.00 첫 문단 = 결론(굵게), 나머지 = 가는 줄로 나눈 항목. 남은 높이에 맞춰 글씨를 키우거나 줄인다 */
-  var g = c.g, P = NB.PAD, W = NB.W - P * 2, paras = hubSplitParas((d.paras || []).filter(Boolean).map(function (p) { return String(p); })); if (!paras.length) { c.y += 20; return; }
+  var g = c.g, P = NB.PAD, W = NB.W - P * 2, paras = hubSplitParas((d.paras || []).filter(Boolean).map(function (p) { return String(p).replace(/^\s*[·•\-–]\s+/, "■ "); })); if (!paras.length) { c.y += 20; return; }
   var A = d.after ? ulFit(g, [String(d.after[1] || "")], W - 60, 190, 32, 23, 500, 1.42) : null, afterH = A ? 78 + A.lines.length * A.lh + 20 : 0, tileH = d.tiles && d.tiles.length ? 250 : 0;
-  var avail = NB.H - 112 - c.y - afterH - tileH, lead = paras[0], rest = paras.slice(1).map(function (p) { return { t: p.replace(/^■\s*/, ""), b: /^■/.test(p) }; }), ls = 46, bs = 34, LL, RL, tot;
+  var avail = NB.H - 112 - c.y - afterH - tileH, lead = paras[0].replace(/^■\s*/, ""), rest = paras.slice(1).map(function (p) { return { t: p.replace(/^■\s*/, ""), b: /^■/.test(p) }; }), ls = 54, bs = 40, LL, RL, tot;
   for (; ls >= 28; ls -= 1) { bs = Math.max(24, Math.round(ls * 0.74)); LL = ulLines(g, lead, W, ls, 700); RL = rest.map(function (r) { return ulLines(g, r.t, W - 46, bs, 500); }); tot = LL.length * ls * 1.36 + 24; RL.forEach(function (x) { tot += x.length * bs * 1.46 + 34; }); if (tot <= avail) break; }
   LL.forEach(function (l) { ulRich(g, l, P, c.y + ls * 0.95, ls, 700, NB_INK, false); c.y += ls * 1.36; }); c.y += 24;
   RL.forEach(function (x, k) { g.fillStyle = NB_C.line; g.fillRect(P, c.y, W, 2); var y = c.y + 17 + bs * 0.98; if (rest[k].b) { g.fillStyle = UL.C.gold; g.fillRect(P + 2, y - bs * 0.55, 12, 12); } else cText(g, String(k + 1), P + 2, y, bs - 4, 800, NB_C.gold2); x.forEach(function (l) { ulRich(g, l, P + 44, y, bs, 500, UL.C.ink2, false); y += bs * 1.46; }); c.y += x.length * bs * 1.46 + 34; });

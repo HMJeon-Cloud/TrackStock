@@ -46,7 +46,7 @@ function oxDataRows() {
   var src = []; try { src = typeof dxRows === "function" ? dxRows(Ms, (typeof briefState !== "undefined" && briefState.recent) || null) : []; } catch (e) { src = []; }
   if (!src.length) Ms.forEach(function (M) { src.push({ g: "시세", n: { kr: "국내", us: "미국", coin: "코인" }[M.mk] + " 시세", last: M.date ? oxMD(M.date) : "-", lv: M.err ? "bad" : M.level === "ok" ? "ok" : "warn", why: M.err ? "계산 실패" : M.level === "ok" ? "정상" : "확인 필요", fix: "snap" }); });
   src.forEach(function (r) {
-    if (r.g === "손으로") return;
+    if (r.g === "손으로" || r.g === "자동 작업") return;
     if (/종목 지표/.test(r.n)) return;
     if ((r.g === "경제 지표" || r.g === "공시 · 기관") && !ext) return;
     if (/과거 30년/.test(r.n) && !(cfg && cfg.symbols)) return;

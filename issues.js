@@ -213,7 +213,7 @@ function issuesCard(list, page, total) {
   /* v17.00 순위 숫자 · 제목 · 근거 숫자 · (있으면) 이유 — 남은 높이를 다 쓴다. 1위는 먹색으로 강조 */
   var pcts = list.map(function (it) { var m = String(it.title).match(/[+\-−]\d+(?:\.\d+)?%/); return m ? m[0] : ""; }); ulLog("bars", list.map(function (it, k) { return { l: String(it.title).replace(/[+\-−]\d+(?:\.\d+)?%.*$/, "").replace(/\s*—\s*\S*\s*$/, "").trim().slice(0, 12), v: ulNum(pcts[k]), txt: pcts[k] }; }).filter(function (x) { return x.v != null; }));
   list.forEach(function (it, i) {
-    var y = c.y, h = per - 10, ex = extra[i], top = i === 0, ink = top ? UL.C.onInk : CARD_C.txt, sub = top ? UL.C.onInk2 : CARD_C.sub, tx = P + 74, big = pcts[i], T = String(it.title), nm = big ? T.replace(big, "").replace(/\s{2,}/g, " ").replace(/\s*—\s*(?=\s|$)/, " — ").replace(/[\s—]+$/, "").trim() : T;
+    var y = c.y, h = per - 10, ex = extra[i], top = i === 0, ink = top ? UL.C.onInk : CARD_C.txt, sub = top ? UL.C.onInk2 : CARD_C.sub, tx = P + 74, big = pcts[i], T = String(it.title), nm = big ? T.replace(big, "").replace(/\(\s*\)/g, "").replace(/\s{2,}/g, " ").replace(/\s*—\s*(?=\s|$)/, " — ").replace(/[\s—]+$/, "").trim() : T;
     if (top) cRound(g, P - 16, y, W + 32, h, 14, UL.C.ink); else { g.fillStyle = CARD_C.line; g.fillRect(P, y + per - 4, W, 2); }
     var bs = Math.min(58, Math.round(per * 0.3)), bw = big ? ulW(g, big, bs, 800) : 0, tw = W - 74 - (bw ? bw + 30 : 0), F = ulFit(g, [nm], tw, bs * 1.25, Math.min(40, Math.round(per * 0.25)), 27, 800, 1.2), n = F.lines.length, hasEx = ex && per > 130, blk = n * F.lh + 34 + (hasEx ? 40 : 0), ty = y + (h - blk) / 2 + F.size * 0.92;
     ulText(g, String(i + 1), P + (top ? 6 : 0), y + h / 2 + 18, 50, 800, top ? UL.C.gold : UL.C.mute);

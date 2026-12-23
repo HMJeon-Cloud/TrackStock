@@ -49,7 +49,7 @@ function macFmt(id, v) { if (v == null || !isFinite(v)) return "-"; if (id === "
 function macroEnsure(fresh) {
   if (MAC.doc && !fresh) return Promise.resolve(MAC.doc);
   if (MAC.loading) return MAC.loading;
-  MAC.loading = fetch("/api/snap?macro=1" + (fresh ? "&fresh=" + Date.now() : "")).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
+  MAC.loading = fetch("/api/snap?macro=1" + (fresh ? "&fresh=" + Date.now() : typeof smV === "function" ? smV() : "")).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
     .then(function (d) { MAC.doc = d && d.series ? d : { series: {}, none: true }; MAC.loading = null; MAC.res = null; if (MAC.doc.none) { var keep = MAC.doc; setTimeout(function () { if (MAC.doc === keep) MAC.doc = null; }, 60000); } return MAC.doc; });   /* v12.91 못 받았으면 1분 뒤 다시 시도 */
   return MAC.loading;
 }

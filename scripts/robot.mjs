@@ -1,4 +1,4 @@
-// 매일 자동 작업 로봇 (v17.10) — GitHub Actions에서 돈다. 사람이 앱에서 누르던 순서를 그대로 대신 누른다.
+// 매일 자동 작업 로봇 (v18.00) — GitHub Actions에서 돈다. 사람이 앱에서 누르던 순서를 그대로 대신 누른다.
 //   ① 서버에 시세 수집을 시킨다(필요할 때만)  ② 크롬으로 앱을 열고 atRun(slot)을 부른다(autox.js)  ③ 끝날 때까지 지켜보며 기록을 남긴다
 //   AI 작업은 이 로봇이 함께 켜는 실행기(claude-sub.mjs)가 내 Claude 구독으로 처리한다.
 //   필요한 비밀값: CRON_SECRET (이미 등록된 것 그대로) · CLAUDE_CODE_OAUTH_TOKEN (구독 토큰). 로봇이 앱에 들어갈 때 쓰는 운영자 토큰은 서버가 그 자리에서 내주고, 기록에는 가려서 남지 않는다.
@@ -9,7 +9,7 @@ import { readFileSync, appendFileSync } from "node:fs"; import { createHash } fr
 const SITE = (process.env.SITE_URL || "https://track-stock-tau.vercel.app").replace(/\/$/, ""), SECRET = process.env.CRON_SECRET || "", FORCE = /^(1|true)$/.test(process.env.FORCE || "");
 const kst = () => new Date(Date.now() + 9 * 3600e3), say = (t) => console.log(kst().toISOString().slice(11, 19) + "  " + t), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /* 예약 실행은 늦게 시작할 수 있어 '지금 시각'이 아니라 어떤 예약이 불렀는지로 정한다 */
-const SLOT = (() => { const s = process.env.SLOT || ""; if (/^(morning|coin|close)$/.test(s)) return s; const c = process.env.CRON || "", h = kst().getUTCHours(); return /^13 22/.test(c) ? "morning" : /^17 0/.test(c) ? "coin" : /^7 9/.test(c) ? "close" : h < 9 ? "morning" : h < 15 ? "coin" : "close"; })();
+const SLOT = (() => { const s = process.env.SLOT || ""; if (/^(morning|coin|close)$/.test(s)) return s; const c = process.env.CRON || "", h = kst().getUTCHours(); return /^(13|52) 22/.test(c) ? "morning" : /^17 0/.test(c) ? "coin" : /^(7|49) 9/.test(c) ? "close" : h < 9 ? "morning" : h < 15 ? "coin" : "close"; })();
 async function call(path, body, ms) {
   const ac = new AbortController(), tm = setTimeout(() => ac.abort(), ms || 60000);
   try { const r = await fetch(SITE + path, { method: body ? "POST" : "GET", signal: ac.signal, headers: Object.assign({ Authorization: "Bearer " + SECRET }, body ? { "Content-Type": "application/json" } : {}), body: body ? JSON.stringify(body) : undefined }); const j = await r.json().catch(() => null); return { s: r.status, j }; }
@@ -45,7 +45,7 @@ async function main() {
   const prev = H.today && H.today.runs && H.today.runs[SLOT]; if (prev && prev.done && !prev.stop && prev.by === "robot" && !FORCE) { say("오늘 이 시각 작업은 이미 끝났어요"); return; }
   await collect();
   /* 내 Claude 실행기를 같이 켠다 — 앱이 부탁하는 정리 · 글 · 분석을 이 안에서 바로 처리한다 */
-  let W = null; if (!H.sub || H.sub.via !== "api") { try { const M = await import(pathToFileURL((process.env.APP_ROOT || process.cwd()) + "/scripts/claude-sub.mjs").href); W = await M.startWorker({ site: SITE, secret: SECRET, say, lanes: 3 }); if (W.ok) { const P = await M.ping(W); say(P.ok ? "내 Claude 연결 확인 (" + P.model + ")" : "내 Claude 연결 실패 — " + P.msg + " · AI가 필요 없는 카드는 그대로 만들어요"); if (!P.ok && /TOKEN/.test(P.reason || "")) process.exitCode = 1; } } catch (e) { say("실행기를 켜지 못했어요: " + String(e.message).slice(0, 160)); } }
+  let W = null; { try { const M = await import(pathToFileURL((process.env.APP_ROOT || process.cwd()) + "/scripts/claude-sub.mjs").href); W = await M.startWorker({ site: SITE, secret: SECRET, say, lanes: 3 }); if (W.ok) { const P = await M.ping(W); say(P.ok ? "내 Claude 연결 확인 (" + P.model + ")" : "내 Claude 연결 실패 — " + P.msg + " · AI가 필요 없는 카드는 그대로 만들어요"); if (!P.ok && /TOKEN/.test(P.reason || "")) process.exitCode = 1; } } catch (e) { say("실행기를 켜지 못했어요: " + String(e.message).slice(0, 160)); } }
   const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH, args: ["--no-sandbox"] } : { channel: "chrome" });
   try {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "ko-KR", timezoneId: "Asia/Seoul" }), p = await ctx.newPage();
@@ -58,7 +58,7 @@ async function main() {
     const runSlot = async (slot, force) => {
       await p.evaluate(([s, f, q]) => { window.__at = null; atRun(s, { robot: true, force: f, fast: q }).then((r) => { window.__at = r || { stop: "이미 실행 중" }; }, (e) => { window.__at = { stop: e.message }; }); }, [slot, force, !!process.env.ROBOT_FAST]);
       const t0 = Date.now(), seen = {}; let last = [];
-      while (Date.now() - t0 < 150 * 60000) {
+      while (Date.now() - t0 < 200 * 60000) {
         await sleep(process.env.ROBOT_FAST ? 700 : 4000);
         const s = await p.evaluate(() => ({ done: window.__at, steps: AT.run ? AT.run.steps.map((x) => ({ k: x.k, t: x.t, st: x.st, msg: x.msg, ms: x.ms })) : null }));
         ((s.done && s.done.steps) || s.steps || []).forEach((x) => { if (x.st !== "run" && !seen[x.k]) { seen[x.k] = 1; say({ ok: "[됨]    ", warn: "[확인]  ", bad: "[실패]  ", skip: "[건너뜀]" }[x.st] + " " + x.t + " — " + x.msg); } });
@@ -67,9 +67,9 @@ async function main() {
       }
       return null;
     };
-    const R = await runSlot(SLOT, FORCE); if (!R) return await fail(H.day, "150분 안에 끝나지 않아 멈췄어요");
+    const R = await runSlot(SLOT, FORCE); if (!R) return await fail(H.day, "200분 안에 끝나지 않아 멈췄어요");
     /* 아침 작업이 빠졌거나(예약 누락) AI 단계가 실패했으면(한도 · 연결) 다음 시각에 이어서 채운다 — 이미 끝난 정리는 다시 하지 않는다 */
-    if (SLOT === "coin" && H.cfg.morning !== false) { const m = H.today && H.today.runs && H.today.runs.morning, need = !m || !m.done || !!m.stop || (m.steps || []).some((x) => x.st === "bad" && /^(world|daily|report|copy)$/.test(x.k)); if (need) { say("아침 작업에 빠진 것이 있어 이어서 채워요"); const M2 = await runSlot("morning", false); if (M2) say("아침 보충 끝 — 카드 " + (M2.decks || []).length + "묶음 · 실패 " + (M2.steps || []).filter((x) => x.st === "bad").length + "단계"); } }
+    if (SLOT === "coin" && H.cfg.morning !== false) { const m = H.today && H.today.runs && H.today.runs.morning, need = !m || !m.done || !!m.stop || (m.steps || []).some((x) => x.st === "bad" && /^(world|daily|report|copy|core|an|cal)$/.test(x.k)); if (need) { say("아침 작업에 빠진 것이 있어 이어서 채워요"); const M2 = await runSlot("morning", false); if (M2) say("아침 보충 끝 — 카드 " + (M2.decks || []).length + "묶음 · 실패 " + (M2.steps || []).filter((x) => x.st === "bad").length + "단계"); } }
     if (R.stop) { say("중단: " + R.stop); process.exitCode = 1; }
     const bad = (R.steps || []).filter((x) => x.st === "bad").length, n = (R.decks || []).reduce((a, d) => a + d.n, 0);
     say("끝 — 카드 " + (R.decks || []).length + "묶음 " + n + "장 · 실패 " + bad + "단계" + (R.saved ? "" : " · 마지막 기록 저장 실패"));

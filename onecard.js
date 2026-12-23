@@ -570,7 +570,7 @@ function ocRender() {
   nav.querySelector('[data-jump="top"]').onclick = function () { box.scrollIntoView({ behavior: "smooth", block: "start" }); };
   if (OC_JUMP) { OC_JUMP = false; setTimeout(function () { var el = $("ocMine"); if (el) el.scrollIntoView({ block: "start" }); }, 100); }
   $("ocGo").onclick = function () { var text = $("ocText").value; if (!text.trim()) { alert("카드로 만들 글이나 데이터를 넣어 주세요."); return; } ocStudio({ mode: "custom", title: "내 글 · 데이터 한 장 카드", text: text, hint: $("ocHint").value, layout: $("ocLayout").value }); };
-  $("ocAiChk").onclick = function () { var bb = this; bb.textContent = "확인 중…"; ocAiStatus().then(function (s4) { bb.textContent = "AI 연결 확인"; var el = $("ocAiLine"); if (el) el.innerHTML = s4.ai ? "AI 연결됨 · " + escapeHtml(s4.model) + (s4.fallback ? " (안 되면 " + escapeHtml(s4.fallback) + ")" : "") + " · 오늘 " + s4.used + " / " + s4.max + "회 사용" : "AI 미연결 — Vercel 환경변수 <b>OPENAI_API_KEY</b>를 확인해 주세요. 의견 없이 만들기는 AI 없이 돼요."; }); };
+  $("ocAiChk").onclick = function () { var bb = this; bb.textContent = "확인 중…"; ocAiStatus().then(function (s4) { bb.textContent = "AI 연결 확인"; var el = $("ocAiLine"); if (el) el.innerHTML = s4.ai ? "AI 연결됨 · " + escapeHtml(s4.model) + (s4.fallback ? " (안 되면 " + escapeHtml(s4.fallback) + ")" : "") + " · 오늘 " + s4.used + " / " + s4.max + "회 사용" : "내 Claude 연결이 아직이에요. 작업실 아래 ‘내 Claude 연결’에서 확인해 주세요. 의견 없이 만들기는 그대로 돼요."; }); };
   if (!R) setTimeout(function () { if (currentTab === "onecard" && briefState.result) ocRender(); }, 4000);
 }
 

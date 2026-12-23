@@ -504,7 +504,7 @@ function cardsBrief() {
   c = cNew(); var nums = R.numbers.slice(0, 4), sale = (nums[0].list || []).filter(function (s) { return !/^\^|=X$/.test(s.sym); });
   // 5. 세일 중인 종목 — 상세 1쪽: 가장 많이 할인된 10개 (고점比 막대 · 가격 · 오늘 · 20일선)
   var saleN = sale.length, s10 = sale.slice(0, 10);
-  cHead(c, TG("NUMBERS · 세일"), "세일 중인 종목 [[" + saleN + "개]] / " + R.count, "52주 최고가보다 20% 넘게 싼 종목 · 막대는 고점 대비 거리 · 회색은 지금 가격 · 오늘 등락 · 20일선", 6, T);
+  cHead(c, TG("NUMBERS · 세일"), "세일 중인 종목 [[" + saleN + "개]]", (nums[0].n ? cPlain(String(nums[0].n)).replace(/\s*중$/, "") + " 가운데 " : "") + "52주 최고가보다 20% 넘게 싼 종목 · 막대는 고점 대비 거리 · 회색은 지금 가격 · 오늘 등락 · 20일선", 6, T);
   if (s10.length) {
     var mxS = Math.max.apply(null, s10.map(function (x) { return Math.abs(x.vsHi); })) || 0.5, sh = cH(c, s10.length, 76, true);
     s10.forEach(function (x, i) { cRow(c, briefName(x), cPct(x.vsHi, 0), CARD_C.down, { rank: i + 1, h: sh, bar: x.vsHi / mxS, price: cPrice(x.sym, x.last), mid: L + " " + cPct(x.ret1 != null ? x.ret1 : x.ret) + " · " + (x.above20 ? "20일선 위" : "20일선 아래"), noLine: true }); });

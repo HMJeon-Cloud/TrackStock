@@ -76,13 +76,13 @@ function dhExtRows() {
   rows.push(["국내 공시 (지분·자사주)", st(E.disc, 30) + (E.disc && E.disc.n != null ? '<div>' + E.disc.n + '건</div>' : ""), "DART", "매일 크론 끝 남는 시간", "건너뛴 날만 공시 지금 수집"]);
   rows.push(["구루 13F", st(E.guru, 24 * 10) + (E.guru && E.guru.via ? '<div>경로: ' + dhEsc(E.guru.via) + '</div>' : ""), "SEC EDGAR", "분기마다 새 보고서 · 매일 확인", "SEC_UA 설정 확인 · 구루 지금 수집"]);
   rows.push(["공모주", st(E.ipo, 30), "DART + 야후", "매일 크론 끝 남는 시간", "처음 한 번은 공모주 지금 수집(과거 2년)"]);
-  // 일정 목록(손으로 관리)
+  // 일정 목록
   var cal = typeof PUB_CAL !== "undefined" ? PUB_CAL : [], lastEv = cal.length ? cal.map(function (e) { return e.d; }).sort().slice(-1)[0] : "", today = typeof pubToday === "function" ? pubToday() : "";
   var days = lastEv ? Math.round((Date.parse(lastEv) - Date.parse(today)) / 86400e3) : -1;
-  rows.push(["경제 일정 (FOMC·CPI·금통위·휴장)", (days >= 45 ? dhBadge("ok", dhMD(lastEv) + "까지") : dhBadge("warn", lastEv ? dhMD(lastEv) + "까지뿐" : "없음")) + '<div>' + cal.length + '건</div>', "연준·BLS·BEA·한국은행 발표 일정 (손으로 입력)", "자동 아님", "<b>손으로</b>: publish.js 맨 위 PUB_CAL에 다음 달 일정 추가 · 결과(동결·인상)는 n칸에 메모"]);
+  rows.push(["경제 일정 (FOMC·CPI·금통위·휴장)", (days >= 45 ? dhBadge("ok", dhMD(lastEv) + "까지") : dhBadge("warn", lastEv ? dhMD(lastEv) + "까지뿐" : "없음")) + '<div>' + cal.length + '건</div>', "연준·BLS·BEA·한국은행·거래소 발표 일정", "일주일마다 자동 확인, 연간 목록은 한 달마다", "-"]);
   rows.push(["뉴스·기사", K.naverHub || K.naverDev ? dhBadge("ok", K.naverHub ? "HUB 키" : "구 키") : dhBadge("bad", "키 없음"), "네이버 검색 API", "화면을 열 때 실시간 (30분 캐시)", K.naverHub ? "-" : "구 키는 2027-06 종료 → HUB 키로 교체"]);
   rows.push(["종목 지표·재무·수급", dhBadge("", "요청할 때"), "네이버 증권 공개 API", "화면에서 열 때 실시간", "-"]);
-  return '<div class="tableWrap"><table class="dgT"><thead><tr><th>데이터</th><th>지금 상태</th><th>어디서</th><th>자동 주기</th><th>손으로 할 일</th></tr></thead><tbody>' +
+  return '<div class="tableWrap"><table class="dgT"><thead><tr><th>데이터</th><th>지금 상태</th><th>어디서</th><th>자동 주기</th><th>급할 때</th></tr></thead><tbody>' +
     rows.map(function (r) { return '<tr><td class="dgName"><b>' + r[0] + '</b></td><td>' + r[1] + '</td><td>' + r[2] + '</td><td>' + r[3] + '</td><td>' + r[4] + '</td></tr>'; }).join("") + '</tbody></table></div>';
 }
 

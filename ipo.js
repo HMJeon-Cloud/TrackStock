@@ -35,7 +35,7 @@ function ipoStatus(x) {
 function ipoEnsure(fresh) {
   if (IPO.doc && !fresh) return Promise.resolve(IPO.doc);
   if (IPO.loading) return IPO.loading;
-  IPO.loading = fetch("/api/snap?ipo=1" + (fresh ? "&fresh=" + Date.now() : "")).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
+  IPO.loading = fetch("/api/snap?ipo=1" + (fresh ? "&fresh=" + Date.now() : typeof smV === "function" ? smV() : "")).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
     .then(function (d) { IPO.doc = d || { items: [], none: true }; IPO.loading = null; return IPO.doc; });
   return IPO.loading;
 }

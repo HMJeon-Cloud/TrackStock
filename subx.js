@@ -4,7 +4,7 @@
    서버: /api/channel?op=wk (api/_sub.js) · 실행기: GitHub Actions scripts/claude-sub.mjs
    ============================================================ */
 var SB = { st: null, jobs: {}, open: false, busy: false };
-var SB_NM = { ping: "연결 시험", world: "시장 · 세계 정리", daily: "오늘 브리핑", report: "리포트 글", copy: "업로드 글", check: "글 검수", card: "카드 문구", plan: "카드 기획", image: "카드 그림", read: "글자 읽기", analyst: "종목 분석", inspect: "분석 재검토", review: "직접 검토", anomaly: "데이터 원인", why: "이슈 이유", brief: "해설", retro: "회고", rpick: "리포트 고르기", guru: "구루", guruN: "구루 발언 조사", guruA: "구루 해석", guruS: "구루 종합", follow: "실적 팔로업", ai: "카드 AI", claude: "Claude" };
+var SB_NM = { ping: "연결 시험", world: "시장 · 세계 정리", core: "본질 · 변수 점검", cal: "경제 일정 확인", daily: "오늘 브리핑", report: "리포트 글", copy: "업로드 글", check: "글 검수", card: "카드 문구", plan: "카드 기획", image: "카드 그림", read: "글자 읽기", analyst: "종목 분석", inspect: "분석 재검토", review: "직접 검토", anomaly: "데이터 원인", why: "이슈 이유", brief: "해설", retro: "회고", rpick: "리포트 고르기", guru: "구루", guruN: "구루 발언 조사", guruA: "구루 해석", guruS: "구루 종합", follow: "실적 팔로업", ai: "카드 AI", claude: "Claude" };
 function sbName(t) { return SB_NM[t] || (/^follow/.test(t) ? "실적 팔로업" : /^guru/.test(t) ? "구루" : "Claude 작업"); }
 function sbE(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
 function sbApi(p) { return smDailyPost(Object.assign({ _op: "wk" }, p)); }
@@ -43,7 +43,7 @@ function sbPill() {
   if (!el) { el = document.createElement("button"); el.type = "button"; el.id = "sbPill"; el.onclick = function () { el.classList.toggle("min"); }; document.body.appendChild(el); }
   if (!SB.tm) SB.tm = setInterval(sbPill, 1000);
   var L = ks.map(function (k) { return SB.jobs[k]; }).sort(function (a, b) { return (b.st === "run") - (a.st === "run") || a.at - b.at; }), x = L[0], sec = Math.round((Date.now() - x.at) / 1000);
-  var tx = x.st === "run" ? "하는 중" : x.wk === "waking" || x.wk === "woken" ? "GitHub에서 켜는 중 (1분쯤)" : "차례를 기다리는 중";
+  var tx = x.st === "run" ? "하는 중" : x.wk === "waking" || x.wk === "woken" ? "GitHub에서 켜는 중 (1분쯤)" : x.wk === "later" ? "30분 안에 시작해요, 화면을 떠나도 괜찮아요" : "차례를 기다리는 중";
   el.setAttribute("aria-label", "Claude 작업 진행 " + sbName(x.t)); el.innerHTML = '<i aria-hidden="true"></i><span><b>' + sbE(sbName(x.t)) + '</b><small>' + tx + " · " + sbDur(sec) + (L.length > 1 ? " · 외 " + (L.length - 1) + "건" : "") + '</small></span>';
 }
 
@@ -51,7 +51,6 @@ function sbPill() {
 function sbLoad() { return sbApi({ status: 1 }).then(function (j) { if (j && j.ok) SB.st = j; return SB.st; }).catch(function () { return SB.st; }); }
 function sbState(S) {   // 화면에 보일 상태 한 가지로
   var i = (S && S.info) || {}; if (!S) return { k: "load", t: "확인하는 중" };
-  if (S.via === "api") return { k: "warn", t: "API 방식으로 바꿔 둠", d: "설정에서 '내 Claude'로 돌릴 수 있어요. API 방식은 쓴 만큼 요금이 나가요." };
   if (i.err && i.err.at > (i.okAt || 0)) return { k: "bad", t: i.err.k === "NO_TOKEN" ? "구독 토큰이 아직 없어요" : "연결이 끊겼어요", d: i.err.msg, setup: 1 };
   if (i.lim) return { k: "warn", t: "사용 한도에 닿아 쉬는 중", d: i.lim.msg };
   if (!i.okAt) return { k: "bad", t: "아직 연결 전이에요", d: "아래 순서대로 한 번만 해 두면, 그다음부터는 모두 자동이에요.", setup: 1 };
@@ -61,11 +60,11 @@ function sbState(S) {   // 화면에 보일 상태 한 가지로
 function sbCardHtml() {
   var S = SB.st, x = sbState(S), i = (S && S.info) || {}, u = i.use || {}, bar = function (t, v, lim) { if (!v) return ""; var on = v.reset > Date.now(), p = on ? Math.round(v.u * 100) : 0; return '<li><div><span>' + t + '</span><b>' + p + '%</b></div><div class="bar"><i class="' + (p >= (lim || 90) ? "bad" : p >= 70 ? "warn" : "") + '" style="width:' + Math.min(100, p) + '%"></i>' + (lim ? '<em style="left:' + lim + '%" title="여기까지 쓰면 쉬어요"></em>' : "") + '</div><small>' + (on ? sbWhen(v.reset) + "에 다시 채워져요" : "새로 채워졌어요") + '</small></li>'; };
   var m = (S && S.month) || {}, by = {}; Object.keys(m.by || {}).forEach(function (k) { if (k === "ping") return; var n = sbName(k); by[n] = (by[n] || 0) + m.by[k]; }); var L = Object.keys(by).map(function (k) { return [k, by[k]]; }).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 6);
-  var h = '<section class="atBox sbBox"><h3>내 Claude 연결 <small>API 요금 없이 구독으로' + (S && S.via !== "api" ? " · " + ({ mix: "섞어 쓰기", save: "아껴 쓰기" }[S.model] || "모두 Opus 5.6") : "") + '</small></h3><div class="sbSt ' + x.k + '"><span class="i">' + (typeof atIc === "function" ? atIc(x.k === "load" ? "run" : x.k) : "") + '</span><div><b>' + sbE(x.t) + '</b>' + (x.d ? '<p>' + sbE(x.d) + '</p>' : "") + '</div><button class="wdBtn" data-sb="test"' + (SB.busy ? " disabled" : "") + '>' + (SB.busy ? "확인하는 중" : "연결 시험") + '</button></div>';
+  var h = '<section class="atBox sbBox"><h3>내 Claude 연결 <small>모든 AI 작업이 내 구독으로 돌아요' + (S ? ", " + ({ mix: "섞어 쓰기", save: "아껴 쓰기" }[S.model] || "모두 Opus 5.6") : "") + '</small></h3><div class="sbSt ' + x.k + '"><span class="i">' + (typeof atIc === "function" ? atIc(x.k === "load" ? "run" : x.k) : "") + '</span><div><b>' + sbE(x.t) + '</b>' + (x.d ? '<p>' + sbE(x.d) + '</p>' : "") + '</div><button class="wdBtn" data-sb="test"' + (SB.busy ? " disabled" : "") + '>' + (SB.busy ? "확인하는 중" : "연결 시험") + '</button></div>';
   if (SB.msg) h += '<p class="sbMsg">' + sbE(SB.msg) + '</p>';
   if (u.five || u.week) h += '<ul class="sbUse">' + bar("5시간 사용량", u.five) + bar("주간 사용량", u.week, S.weekMax) + '</ul><p class="d">claude.ai에서 직접 쓰는 양과 합쳐진 숫자예요(' + sbWhen(u.at) + ' 기준). 주간 ' + S.weekMax + '%를 넘으면 자동 작업이 먼저 쉬어서 내가 쓸 몫을 남겨요.</p>';
   if (L.length) h += '<ul class="sbBy">' + L.map(function (y) { return '<li><span>' + sbE(y[0]) + '</span><b>' + y[1] + '번</b></li>'; }).join("") + '</ul>';
-  if (S && S.via !== "api" && i.okAt && !S.gh) h += '<p class="sbHint">매일 자동 작업은 준비됐어요. 앱에서 <b>버튼을 눌러 바로 돌리려면</b> 아래 3번(GH_TOKEN)을 한 번 등록해 주세요.</p>';
+  if (S && i.okAt && !S.gh) h += '<p class="sbHint">버튼으로 부탁한 일은 30분 안에 시작해요. <b>누르자마자 시작하게 하려면</b> 아래 3번(GH_TOKEN)을 한 번 등록해 주세요.</p>';
   h += '<details class="sbHow"' + (x.setup || SB.open ? " open" : "") + '><summary>' + (i.okAt && !x.setup ? "연결 방법 다시 보기" : "처음 한 번만 — 연결하는 순서") + '</summary>' + sbHowHtml(S, i) + '</details>';
   return h + '</section>';
 }

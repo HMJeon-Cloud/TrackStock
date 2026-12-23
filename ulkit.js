@@ -103,7 +103,7 @@ function ulArtBars(g, data, x, y, w, h, tease) {
   var mx = Math.max.apply(null, D.map(function (d) { return Math.max(0, d.v); })), mn = Math.min.apply(null, D.map(function (d) { return Math.min(0, d.v); })), hi = 0; D.forEach(function (d, i) { if (Math.abs(d.v) > Math.abs(D[hi].v)) hi = i; });
   var padT = mx > 0 ? 56 : 0, padB = mn < 0 ? 56 : 0, lab = 46, plot = h - padT - padB - lab, k = plot / ((mx - mn) || 1), base = y + padT + mx * k, only = mn >= 0 || mx <= 0;
   D.forEach(function (d, i) {
-    var bx = x + i * (bw + gap), bh = Math.max(6, Math.abs(d.v) * k), pos = d.v >= 0, col = i === hi ? UL.C.gold : "#3a414d", fs = Math.min(40, bw * 0.3);
+    var bx = x + i * (bw + gap), bh = Math.max(6, Math.abs(d.v) * k), pos = d.v >= 0, col = i === hi ? UL.C.gold : UL.C.barDim || "#3a414d", fs = Math.min(40, bw * 0.3);
     if (only && !pos) { g.fillStyle = col; g.fillRect(bx, base, bw, bh); ulTxt(g, d.txt || cPct(d.v / 100, 0), bx + bw / 2, base + bh + 42, bw + gap - 4, fs, 800, i === hi ? UL.C.gold : UL.C.onInk2, "center"); }
     else { g.fillStyle = col; g.fillRect(bx, pos ? base - bh : base, bw, bh); ulTxt(g, d.txt || cPct(d.v / 100, 0), bx + bw / 2, pos ? base - bh - 16 : base + bh + 42, bw + gap - 4, fs, 800, i === hi ? UL.C.gold : UL.C.onInk2, "center"); }
     var nm = i === hi && tease ? "?" : String(d.l || ""); ulTxt(g, nm, bx + bw / 2, only && !pos ? base - 18 : y + h - 6, bw + gap - 6, i === hi && tease ? 44 : 24, i === hi ? 800 : 600, i === hi ? UL.C.onInk : UL.C.onInk3, "center");
@@ -116,11 +116,14 @@ function ulArtLine(g, pts, x, y, w, h, lab) {
   g.beginPath(); g.moveTo(X(0), y + h); pts.forEach(function (p, i) { g.lineTo(X(i), Y(p.v)); }); g.lineTo(X(pts.length - 1), y + h); g.closePath(); g.fillStyle = gr; g.fill();
   g.beginPath(); pts.forEach(function (p, i) { if (i) g.lineTo(X(i), Y(p.v)); else g.moveTo(X(i), Y(p.v)); }); g.strokeStyle = UL.C.gold; g.lineWidth = 7; g.lineJoin = "round"; g.lineCap = "round"; g.stroke();
   var L = pts.length - 1, ex = X(L), ey = Y(pts[L].v); g.fillStyle = "rgba(239,185,60,0.28)"; g.beginPath(); g.arc(ex, ey, 26, 0, 7); g.fill(); g.fillStyle = "#fff"; g.beginPath(); g.arc(ex, ey, 11, 0, 7); g.fill();
-  if (lab) { var fs = 46, lw = ulW(g, lab, fs, 800); ulText(g, lab, Math.min(x + w, ex + 20), ey > y + 90 ? ey - 44 : ey + 84, fs, 800, UL.C.onInk, "right"); }
+  if (lab) {   // 선과 겹치지 않는 쪽(위 · 아래)에 놓는다
+    var fs = 46, lw = ulW(g, lab, fs, 800), i0 = 0; while (i0 < L && X(i0) < x + w - lw - 24) i0++; var ys = pts.slice(i0).map(function (p) { return Y(p.v); }), lo = Math.min.apply(null, ys), hi = Math.max.apply(null, ys), up = lo - y, dn = y + h - hi;
+    ulText(g, lab, x + w, up >= dn ? Math.max(y + 36, lo - 40) : Math.min(y + h - 16, hi + 40 + fs * 0.8), fs, 800, UL.C.onInk, "right");
+  }
 }
 /* 숫자가 없는 묶음: 우상향 계단(브랜드 무늬) */
 function ulArtStairs(g, x, y, w, h) {
-  var n = 7, gap = 14, bw = (w - gap * (n - 1)) / n; for (var i = 0; i < n; i++) { var bh = h * (0.16 + 0.84 * Math.pow(i / (n - 1), 1.25)); g.fillStyle = i === n - 1 ? UL.C.gold : ["#1c2027", "#20252d", "#252a33", "#2a303a", "#313844", "#39414e"][i]; g.fillRect(x + i * (bw + gap), y + h - bh, bw, bh); }
+  var n = 7, gap = 14, bw = (w - gap * (n - 1)) / n; for (var i = 0; i < n; i++) { var bh = h * (0.16 + 0.84 * Math.pow(i / (n - 1), 1.25)); g.fillStyle = i === n - 1 ? UL.C.gold : (UL.C.stairs || ["#1c2027", "#20252d", "#252a33", "#2a303a", "#313844", "#39414e"])[i]; g.fillRect(x + i * (bw + gap), y + h - bh, bw, bh); }
 }
 /* 표지 한 장. sub: 문자열 또는 사실 줄 배열 */
 function ulCoverDraw(g, o, art) {
@@ -182,10 +185,10 @@ function ulRows(c, rows, o) {
   o = o || {}; rows = (rows || []).filter(Boolean); if (!rows.length) return;
   var g = c.g, P = o.P || UL.P, W = (o.W || 1080) - P * 2, bot = o.bottom || ((typeof NB !== "undefined" ? NB.H : 1350) - 100), avail = bot - c.y, minH = 50;
   if (avail / rows.length < minH) rows = rows.slice(0, Math.max(1, Math.floor(avail / minH)));
-  var h = Math.max(minH, Math.min(o.maxH || Math.round(142 * (typeof NB !== "undefined" ? NB.H : 1350) / 1350), Math.floor(avail / rows.length))), y = c.y, N = rows.map(function (r) { return ulNum(r[2]); }), nn = N.filter(function (v) { return v != null; });
+  var h = Math.max(minH, Math.min(o.maxH || Math.round((rows.length <= 3 ? 188 : rows.length <= 5 ? 164 : 142) * (typeof NB !== "undefined" ? NB.H : 1350) / 1350), Math.floor(avail / rows.length))), y = c.y, N = rows.map(function (r) { return ulNum(r[2]); }), nn = N.filter(function (v) { return v != null; });
   var bar = nn.length >= Math.max(2, rows.length * 0.7), mx = bar ? Math.max.apply(null, nn.map(Math.abs)) : 0, sorted = bar && nn.length === rows.length && rows.length >= 3 && Math.abs(N[0]) === mx && mx > 0 && N.every(function (v, i) { return !i || Math.abs(v) <= Math.abs(N[i - 1]) + 1e-9; });
   if (bar && !o.noLog) ulLog("bars", rows.map(function (r, i) { var a = cPlain(String(r[1])).replace(/\s*\(.*\)$/, ""), b = cPlain(String(r[0] || "")).replace(/\s*\(.*\)$/, ""), n = (String(r[2]).match(/[+\-−]?\d[\d.,]*\s*%p?/) || [String(r[2])])[0]; return { l: (a.length > 11 || /%/.test(a)) && b && b.length < a.length ? b : a, v: N[i], txt: n }; }));
-  var fs = Math.min(40, Math.max(25, Math.round(h * 0.34))), ms = Math.min(26, Math.max(21, Math.round(h * 0.23)));
+  var fs = Math.min(44, Math.max(25, Math.round(h * 0.34))), ms = Math.min(26, Math.max(21, Math.round(h * 0.23)));
   var left = rows.map(function (r) { return cPlain(String(r[0] == null ? "" : r[0])); }), lwm = Math.max.apply(null, left.map(function (s) { return s ? cW(g, s, ms + 1, 600) : 0; })), col = lwm > 0 && lwm <= 150 ? lwm + 26 : 0;
   rows.forEach(function (r, i) {
     var top1 = sorted && i === 0 && h >= 58, dark = top1, name = cPlain(String(r[1] == null ? "" : r[1])), val = cPlain(String(r[2] == null ? "" : r[2])), v = N[i], sub = [col ? "" : left[i], r[4] ? cPlain(String(r[4])) : ""].filter(Boolean).join(" · ");
@@ -207,7 +210,7 @@ function ulRows(c, rows, o) {
 /* 설명 상자: 문장마다 한 줄 */
 function ulNote(c, text, o) {
   o = o || {}; var g = c.g, P = UL.P, W = 1080 - P * 2, bot = o.bottom || ((typeof NB !== "undefined" ? NB.H : 1350) - 100), left = bot - c.y; if (left < 84 || !text) return;
-  var S = (typeof hubSentences === "function" ? hubSentences(text) : [text]), fs = 32, L, tot; if (!S.length) return;
+  var S = (typeof hubSentences === "function" ? hubSentences(text) : [text]), fs = 36, L, tot; if (!S.length) return;
   for (; fs >= 22; fs -= 1) { L = S.map(function (s) { return ulLines(g, s, W - 72, fs, 600); }); tot = 0; L.forEach(function (x) { tot += x.length * fs * 1.45; }); tot += (S.length - 1) * 14; if (tot + 52 <= left) break; }
   var h = Math.min(left, tot + 56), y = c.y; cRound(g, P, y, W, h, 14, UL.C.panel); var ty = y + (h - tot) / 2 + fs * 1.02;
   L.forEach(function (x, i) { if (S.length > 1) { g.fillStyle = UL.C.gold; g.fillRect(P + 28, ty - fs * 0.56, 10, 10); } x.forEach(function (l) { ulRich(g, l, P + (S.length > 1 ? 54 : 34), ty, fs, 600, UL.C.ink2, false); ty += fs * 1.45; }); ty += 14; });

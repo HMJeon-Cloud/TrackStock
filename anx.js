@@ -184,8 +184,7 @@ function rpxOpen(rp) {
     var r = r0.apply(this, arguments);
     try {
       var b = document.querySelector('[data-rpa="claude"]');
-      if (b && RP.cur) { var nb = b.cloneNode(true); nb.innerHTML = nb.innerHTML.replace(/Claude 서술( 다시)?/, "Claude 서술 (프롬프트 복사)" + (RP.ai && RP.ai.claude ? " 다시" : "")); nb.title = "프롬프트를 복사해 claude.ai에 붙여넣고, 답변을 붙여넣어 적용해요(API 사용 없음)"; b.parentNode.replaceChild(nb, b); nb.onclick = function (e) { e.stopPropagation(); rpxOpen(RP.cur); }; }
-      var q = document.querySelector('[data-rpa="ai"]'); if (q) q.remove();   // API '빠르게 다시 쓰기'는 숨김
+      if (b && RP.cur && !document.querySelector("[data-rpdlx]")) { var nb = document.createElement("button"); nb.className = "chip"; nb.setAttribute("data-rpdlx", "1"); nb.textContent = "직접 물어보기"; nb.title = "프롬프트를 복사해 claude.ai에 붙여넣고, 답을 붙여넣어 적용해요"; b.parentNode.insertBefore(nb, b.nextSibling); nb.onclick = function (e) { e.stopPropagation(); rpxOpen(RP.cur); }; }
     } catch (e) { console.warn(e); }
     return r;
   };

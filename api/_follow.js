@@ -202,7 +202,7 @@ const tokOf = (out) => (out && out.usage ? (out.usage.input_tokens || 0) + (out.
 /* 한 단계 실행. st = { s, why, step, q('due'|null), depth, t0, tok, web } */
 export async function followStep(st, origin) {
   const rc = redisConf(); if (!rc) return { ok: false, reason: "NO_REDIS" };
-  if (!(await aiReady(rc))) return NO_AI; const key = process.env.ANTHROPIC_API_KEY || "sub";
+  if (!(await aiReady(rc))) return NO_AI; const key = "sub";
   const today = kstDay(), cmax = +(process.env.CLAUDE_DAILY_MAX || (globalThis.SM_SUB ? 150 : 60)), sym = st.s; let log = await loadLog(rc);
   /* v17.10 앱 서버에서는 직접 돌지 않고 내 Claude(구독) 대기열로 보낸다 — 이어지는 단계는 모두 실행기 안에서 돈다 */
   if (await useQueue(rc)) {
@@ -382,14 +382,14 @@ export async function followHandler(req, res, viaCron) {
   if (!viaCron && b.prdel) { const s = String(b.prdel).toUpperCase(); if (!okSym(s)) return res.status(200).json({ ok: false, reason: "BAD_SYM" }); await kvPut(rc, "cfg:followpr:" + s, null); const x = (await kvGet(rc, "cfg:followprx")) || {}; delete x[s]; await kvPut(rc, "cfg:followprx", x); return res.status(200).json({ ok: true }); }
   if (b.status) {   // 화면이 물어보는 상태: 기록 · 진행 중 · 오늘 쓴 횟수 · 오늘 반영할 종목 · 다음 예정
     const cfg = (await kvGet(rc, "cfg:follow")) || {}, log = (await kvGet(rc, "cfg:followlog")) || {}, today = kstDay(); let used = 0; try { used = +(await redisCmd(rc, ["GET", "sm:follow:" + today])) || 0; } catch (e) {}
-    const due = [], plan = [];
-    for (const s of (cfg.list || []).filter(okSym)) { const d = await kvGet(rc, "cfg:follow:" + s), why = followDue(d, today), nx = followNext(d); if (why) due.push({ s, why, tried: (log.tried || {})[s] === today }); else if (nx && nx.day >= today) plan.push({ s, day: nx.day, est: nx.est }); }
+    const due = [], plan = [], miss = [];
+    for (const s of (cfg.list || []).filter(okSym)) { const d = await kvGet(rc, "cfg:follow:" + s), why = followDue(d, today), nx = followNext(d); if (why) due.push({ s, why, tried: (log.tried || {})[s] === today }); else if (nx && nx.day >= today) plan.push({ s, day: nx.day, est: nx.est }); if (!d || !d.quarter) miss.push({ s, why: "first", tried: (log.tried || {})[s] === today }); }
     plan.sort((a, b2) => (a.day < b2.day ? -1 : 1));
     /* 단계가 함수 시간 한도(300초)에 걸려 죽으면 기록 없이 멈춘다 — 여기서 알아채고 실패로 남긴다 */
     const lim = log.running && log.running.wait === 2 ? 30 * 3600e3 : STALE(sub);
     if (log.running && Date.now() - log.running.at >= lim) { log.runs = log.runs || []; log.runs.unshift({ at: Date.now(), s: log.running.s, why: log.running.why, ok: false, msg: (log.running.label || "") + " 단계가 끝나지 않고 멈췄어요(" + Math.round(lim / 60000) + "분 넘김) — 다시 누르면 조사 노트부터 이어서 해요", tok: 0, web: 0 }); log.runs = log.runs.slice(0, 30); log.running = null; await kvPut(rc, "cfg:followlog", log); }
     const running = log.running || null;
-    return res.status(200).json({ ok: true, auto: cfg.auto !== false, used, max: +(process.env.FOLLOW_DAILY_MAX || 3), due, plan: plan.slice(0, 5), running, runs: (log.runs || []).slice(0, 12), pr: (await kvGet(rc, "cfg:followprx")) || {}, month: log.month && log.month.ym === kstDay().slice(0, 7) ? log.month : null, cost: +(process.env.FOLLOW_COST_USD || 2.2), budget: +(process.env.FOLLOW_BUDGET_USD || 100), last: log.last || null, key: await aiReady(rc), sub: sub ? 1 : 0, chain: !!process.env.CRON_SECRET, model: sub ? "opus" : process.env.FOLLOW_MODEL || "claude-opus-5-5" });
+    return res.status(200).json({ ok: true, auto: cfg.auto !== false, used, max: +(process.env.FOLLOW_DAILY_MAX || 3), due, miss, plan: plan.slice(0, 5), running, runs: (log.runs || []).slice(0, 12), pr: (await kvGet(rc, "cfg:followprx")) || {}, month: log.month && log.month.ym === kstDay().slice(0, 7) ? log.month : null, cost: +(process.env.FOLLOW_COST_USD || 2.2), budget: +(process.env.FOLLOW_BUDGET_USD || 100), last: log.last || null, key: await aiReady(rc), sub: sub ? 1 : 0, chain: !!process.env.CRON_SECRET, model: "opus" });
   }
   const origin = (req.headers["x-forwarded-proto"] || "https") + "://" + req.headers.host;
   /* v13.97 직접 물어보기 ① 프롬프트 만들기: 앱이 계산한 숫자(가격 통계 · 네이버 재무표 · 지난 분기 계산표) + 화면이 보낸 앱 분석 자료를 넣어 돌려준다. Claude를 부르지 않는다 */

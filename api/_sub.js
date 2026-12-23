@@ -17,13 +17,15 @@ export function cfgDirty() { CFG_AT = 0; }
 export async function subCfg(rc) {
   if (CFG && now() - CFG_AT < 15000) return CFG;
   let c = {}; try { const t = await redisCmd(rc, ["GET", "sm:auto:cfg"]); c = t ? JSON.parse(t) : {}; } catch (e) {}
-  CFG = { via: c.via === "api" ? "api" : "sub", model: /^(opus56|mix|save)$/.test(c.model) ? c.model : "opus56", weekMax: c.weekMax != null ? Math.max(10, Math.min(100, +c.weekMax || 85)) : 85 }; CFG_AT = now(); return CFG;
+  CFG = { model: /^(opus56|mix|save)$/.test(c.model) ? c.model : "opus56", weekMax: c.weekMax != null ? Math.max(10, Math.min(100, +c.weekMax || 85)) : 85 }; CFG_AT = now(); return CFG;
 }
-/* 이 요청을 대기열로 보내야 하나 — 실행기 안에서는 언제나 직접 돈다 */
-export async function useQueue(rc) { if (inWorker()) return false; rc = rc || redisConf(); return !!rc && (await subCfg(rc)).via === "sub"; }
-/* AI를 쓸 수 있는 상태인가 (구독이면 키가 필요 없다) */
-export async function aiReady(rc) { return inWorker() || (await useQueue(rc)) || !!process.env.ANTHROPIC_API_KEY; }
-export const NO_AI = { ok: false, reason: "NO_KEY", msg: "API 방식으로 바꿔 두었는데 Vercel에 ANTHROPIC_API_KEY가 없어요 — '오늘 결과 > 설정'에서 '내 Claude'로 바꿔 주세요" };
+/* v18.00 AI 작업은 모두 내 Claude(구독)로만 돈다 — API로 가는 길은 없앴다.
+   서버(Vercel)에서는 언제나 대기열로 보내고, 실행기 안에서만 바로 돈다 */
+export async function useQueue(rc) { return !inWorker() && !!(rc || redisConf()); }
+export async function aiReady(rc) { return inWorker() || !!(rc || redisConf()); }
+export const NO_AI = { ok: false, reason: "NO_WORKER", msg: "저장소(Redis)에 연결되지 않아 내 Claude에게 일을 넘기지 못했어요 — Vercel의 KV_REST_API_URL · KV_REST_API_TOKEN을 확인해 주세요" };
+/* 사용 한도(5시간 · 주간 멈춤선)에 닿았으면 이유를 돌려준다 — 실행기 안에서만 뜻이 있다 */
+export async function limitGuard() { return globalThis.SM_SUB ? globalThis.SM_SUB.guard() : null; }
 
 /* ---------- 실행기 상태 ---------- */
 async function hall(rc, k) { const a = (await redisCmd(rc, ["HGETALL", k])) || [], o = {}; if (Array.isArray(a)) for (let i = 0; i + 1 < a.length; i += 2) o[a[i]] = a[i + 1]; else Object.assign(o, a); return o; }
@@ -57,6 +59,8 @@ export async function enqueue(rc, op, body, o) {
   const W = await workers(rc); if (W.length) return { ok: true, job: id, pending: true, started: true, task, wk: "alive" };
   const w = await wake(rc); if (w.ok) return { ok: true, job: id, pending: true, started: true, task, wk: w.st };
   if (o.must) return { ok: true, job: id, pending: true, started: true, task, wk: "later", msg: w.msg };
+  /* v18.00 GH_TOKEN이 없어 지금 켤 수 없으면 버리지 않고 줄에 둔다 — claude.yml이 30분마다 줄을 보고 있으면 가져간다. 실행기를 한 번도 켠 적이 없으면(연결 전) 기다려도 소용없으니 이유를 돌려준다 */
+  if (w.need === "GH_TOKEN" && (await subInfo(rc)).okAt) return { ok: true, job: id, pending: true, started: true, task, wk: "later", msg: "30분 안에 GitHub가 가져가 시작해요" };
   await redisCmd(rc, ["LREM", "sm:wq", "0", id]).catch(() => {}); await redisCmd(rc, ["DEL", "sm:wj:" + id]).catch(() => {});
   return { ok: false, reason: "NO_WORKER", need: w.need, msg: w.msg };
 }
@@ -67,9 +71,10 @@ export async function jobView(rc, id) {
   if (J.st === "done") return Object.assign({ job: id }, J.out);
   const sec = Math.round((now() - J.at) / 1000), W = J.op ? await workers(rc) : [];
   if (J.op && J.st === "run" && !W.some((w) => w.wid === J.wid) && now() - (J.t0 || J.at) > 90000) { const out = { ok: false, reason: "LOST", msg: "GitHub 실행이 중간에 끊겼어요 — 다시 눌러 주세요" }; await jobWrite(rc, id, { st: "done", at: now(), op: J.op, task: J.task, out }); return Object.assign({ job: id }, out); }
-  if (J.op && J.st === "wait" && !W.length && sec > 420) { const out = { ok: false, reason: "NO_START", msg: "7분이 지나도 GitHub 실행이 시작되지 않았어요 — GitHub Actions 화면에서 'Claude 실행기'가 막혀 있는지 확인해 주세요" }; await redisCmd(rc, ["LREM", "sm:wq", "0", id]).catch(() => {}); await jobWrite(rc, id, { st: "done", at: now(), op: J.op, task: J.task, out }); return Object.assign({ job: id }, out); }
-  if (J.op && J.st === "wait" && !W.length && sec > 100) await wake(rc).catch(() => {});   // 켜지다 만 경우 한 번 더 켠다(wake가 150초에 한 번으로 막는다)
-  return { ok: true, pending: true, job: id, st: J.st, at: J.at, task: J.task, sec, wk: J.st === "run" ? "run" : W.length ? "alive" : "waking" };
+  const late = !process.env.GH_TOKEN;   // 바로 켤 수 없으면 30분마다 도는 예약 실행을 기다린다
+  if (J.op && J.st === "wait" && !W.length && sec > (late ? 2700 : 420)) { const out = { ok: false, reason: "NO_START", msg: (late ? "45분" : "7분") + "이 지나도 GitHub 실행이 시작되지 않았어요 — GitHub Actions 화면에서 'Claude 실행기'가 막혀 있는지 확인해 주세요" }; await redisCmd(rc, ["LREM", "sm:wq", "0", id]).catch(() => {}); await jobWrite(rc, id, { st: "done", at: now(), op: J.op, task: J.task, out }); return Object.assign({ job: id }, out); }
+  if (J.op && J.st === "wait" && !W.length && !late && sec > 100) await wake(rc).catch(() => {});   // 켜지다 만 경우 한 번 더 켠다(wake가 150초에 한 번으로 막는다)
+  return { ok: true, pending: true, job: id, st: J.st, at: J.at, task: J.task, sec, wk: J.st === "run" ? "run" : W.length ? "alive" : late ? "later" : "waking" };
 }
 
 /* ---------- op=wk ---------- */
@@ -80,6 +85,7 @@ export async function wkHandler(req, res, robot) {
   try {
     if (robot) {
       const beat = (w, o) => redisCmd(rc, ["HSET", "sm:wk:ws", S(w, 40), JSON.stringify(Object.assign({ at: now() }, o))]);
+      if (b.peek) return res.status(200).json({ ok: true, wait: +(await redisCmd(rc, ["LLEN", "sm:wq"])) || 0 });   // claude.yml 예약 실행: 기다리는 일이 있는지만 본다
       if (b.hello) { const h = b.hello; await beat(h.wid, { run: [] }); await redisCmd(rc, ["DEL", "sm:wk:waking"]).catch(() => {});
         const i = await infoPut(rc, Object.assign({ seen: now(), ver: S(h.ver, 40), token: h.token ? 1 : 0 }, /^[\w.-]+\/[\w.-]+$/.test(h.repo || "") ? { repo: h.repo, ref: S(h.ref || "main", 80), priv: h.priv ? 1 : 0 } : {}));
         return res.status(200).json({ ok: true, cfg: await subCfg(rc), use: i.use || null, lim: i.lim || null, wait: +(await redisCmd(rc, ["LLEN", "sm:wq"])) || 0 }); }
@@ -104,7 +110,7 @@ export async function wkHandler(req, res, robot) {
 }
 export async function subStatus(rc) {
   const c = await subCfg(rc), i = await subInfo(rc), W = await workers(rc), m = await hall(rc, "sm:sub:" + kstMonth()).catch(() => ({})), by = {}; Object.keys(m).forEach((k) => { if (k.indexOf("t:") === 0) by[k.slice(2)] = +m[k]; });
-  return { ok: true, via: c.via, model: c.model, weekMax: c.weekMax, info: { okAt: i.okAt || 0, model: i.model || "", seen: i.seen || 0, repo: i.repo || "", priv: i.priv, use: i.use || null, lim: i.lim && i.lim.until > now() ? i.lim : null, err: i.err || null, token: i.token }, alive: W.length, running: W.reduce((a, w) => a + (w.run || []).length, 0), wait: +(await redisCmd(rc, ["LLEN", "sm:wq"]).catch(() => 0)) || 0, gh: !!(process.env.GH_TOKEN), month: { n: +(m.n || 0), tok: +(m.tok || 0), by } };
+  return { ok: true, model: c.model, weekMax: c.weekMax, info: { okAt: i.okAt || 0, model: i.model || "", seen: i.seen || 0, repo: i.repo || "", priv: i.priv, use: i.use || null, lim: i.lim && i.lim.until > now() ? i.lim : null, err: i.err || null, token: i.token }, alive: W.length, running: W.reduce((a, w) => a + (w.run || []).length, 0), wait: +(await redisCmd(rc, ["LLEN", "sm:wq"]).catch(() => 0)) || 0, gh: !!(process.env.GH_TOKEN), month: { n: +(m.n || 0), tok: +(m.tok || 0), by } };
 }
 
 /* ---------- op=rds : 실행기가 쓰는 저장소 통로 (Upstash REST와 같은 모양) ---------- */

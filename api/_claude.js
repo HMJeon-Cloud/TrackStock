@@ -1,13 +1,11 @@
 // v12.39 Claude 작업들 — /api/channel?op=claude (POST, 운영자 전용). 새 서버 함수 없음.
-//   v17.10 기본은 API가 아니라 운영자의 Claude 구독으로 돈다(api/_sub.js → GitHub의 scripts/claude-sub.mjs가 이 파일의 runClaude를 그대로 실행). API는 예비 경로로만 남아 있다
+//   모두 운영자의 Claude 구독으로 돈다(api/_sub.js 대기열 → GitHub의 scripts/claude-sub.mjs가 이 파일의 runClaude를 그대로 실행). v18.00부터 API로 가는 길은 없다
 //   task: daily(오늘 브리핑+편성+리포트 선정 — 하루 한 번) · analyst(애널리스트 끝까지 분석) · inspect(검사관 재검토) · check(발행 전 검수) · report(리포트 서술) · anomaly · retro · review
 //   brief · why · plan · rpick 은 v12.46부터 daily 하나로 합쳐졌고(같은 기사를 세 번 읽던 낭비), 옛 화면 호환용으로만 남겨 둔다
 //   공통 규칙: 앱 숫자가 근거, 지어내지 않기, 웹에서 보완한 사실은 출처와 함께. 권유·목표가·과장 금지.
-//   비용 보호: 하루 상한 CLAUDE_DAILY_MAX(기본 60, 작업 1회 = 1) · 작업별 출력 토큰·웹 검색 횟수 상한
-//   모델: ANTHROPIC_MODEL(기본 claude-sonnet-5-5) = 깊은 작업 / ANTHROPIC_FAST_MODEL(기본 claude-haiku-5-5) = 검수·요약
-import { spendAdd, spendGuard } from "./_spend.js";
+//   사용량 보호: 하루 횟수 상한 CLAUDE_DAILY_MAX · 주간 멈춤선(앱 설정) · 모델은 앱 설정(기본 모두 Opus 5.6)
 import { redisConf, redisCmd, setJsonGz, getJsonGzText } from "./_redis.js";
-import { useQueue, enqueue, jobView, NO_AI } from "./_sub.js";
+import { useQueue, enqueue, jobView, limitGuard, NO_AI } from "./_sub.js";
 
 const BASE = `너는 한국 투자 데이터 계정 '우상향연구소(@uphill.lab)'와 분석 앱 StockMind의 수석 리서처다. 독자는 한국 개인투자자 초보.
 공통 규칙: (1) 앱(StockMind)이 준 숫자가 1순위 근거 — 그대로 인용하고 지어내지 않는다. (2) 웹에서 찾은 사실은 날짜·출처를 붙이고, 확실하지 않으면 쓰지 않는다. (3) 매수·매도 권유, 목표가 제시, 수익 보장, 과장 금지. 판단은 '근거와 조건'으로 말한다. (4) 오늘 날짜 기준으로 최신 상황을 우선한다.
@@ -91,7 +89,7 @@ const TASKS = {
 9) 답은 설명 없이 { 로 시작하는 JSON 하나만.
 출력: JSON 하나만 {"sym":"티커","cur":"$","unit":"백만 달러","q":["Q3 2024","Q4 2024"],"end":["2024-10-27","2025-01-26"],"rows":{"revenue":[0,0],"cogs":[0,0],"gross":[0,0],"rd":[0,0],"sga":[0,0],"opinc":[0,0],"netinc":[0,0],"eps":[0,0],"shares":[0,0],"ar":[0,0],"inventory":[0,0],"cash":[0,0],"debt":[0,0],"equity":[0,0],"cfo":[0,0],"capex":[0,0],"fcf":[0,0],"sbc":[0,0]},"seg":{"Data Center":[0,0],"Gaming":[0,0]},"val":{"pe":[0,0],"ps":[0,0],"pfcf":[0,0],"pb":[0,0]},"est":{"fy":["FY2026","FY2027"],"revenue":[0,0],"eps":[0,0]},"targets":{"avg":0,"hi":0,"lo":0,"n":0,"asOf":"YYYY-MM-DD","list":[{"n":"증권사","px":0,"note":"Buy · 2026-10-30"}]},"rating":{"buy":0,"hold":0,"sell":0,"label":"Strong Buy"},"stats":{"mcap":0,"fpe":0,"peg":0,"beta":0},"src":["사이트 · 표 이름"],"miss":["찾지 못한 항목"]}`
   },
-  /* v14.60 구루 — 발언 조사(웹) · AI 해석(웹 없음). 받아오기 전용 모델이 아니라 기본 모델(ANTHROPIC_MODEL)을 쓴다 */
+  /* v14.60 구루 — 발언 조사(웹) · AI 해석(웹 없음). */
   guruN: {
     tier: "main", web: 6, fetch: 2, fetchTok: 8000, max: 5000, timeout: 200000,
     system: BASE + `
@@ -366,6 +364,23 @@ insight — 3~5개. 실적 숫자와 [앱 분석 자료](가격의 자리 · 낙
 문장은 '~요'로 끝나는 쉬운 말. 한 문장에 한 가지만. 앱 숫자는 표기 그대로, 웹 숫자는 출처가 있는 칸에만.
 출력: JSON 하나만 {"headline":"","mood":"","moodWhy":"","market":[{"k":"","line":"","why":"","so":"","easy":"","conf":"","src":"","url":""}],"world":[{"area":"","title":"","what":"","why":"","easy":"","watch":"","impact":"","dir":"","assets":[""],"date":"","conf":"","src":"","url":""}],"link":["",""],"terms":[{"t":"","easy":"","ex":""}],"next":[{"when":"","what":"","why":""}],"calm":""}`
   },
+  /* v18.00 본질 · 변수 — 예전엔 프롬프트를 복사해 붙여 넣던 일. 답 형식과 앱 숫자는 앱(core.js CORE_SYS · coreText)이 그대로 보낸다 */
+  core: {
+    tier: "main", web: 10, max: 24000, timeout: 280000, effort: "high",
+    system: BASE + `
+이번 작업: 장기 투자자를 위한 '본질 · 변수' 점검. 사용자 메시지의 [규칙]과 [답변 형식]을 글자 그대로 지킨다. 앱이 준 판정(유지·주의·훼손)과 다르게 보면 why에 그 이유를 숫자로 밝힌다. 웹 검색은 '본질에 관한 최근 사실'(실적·가이던스·배당 정책·규제·자금 흐름)에만 쓰고, 찾은 사실에는 매체와 날짜를 붙인다. 찾지 못한 칸은 빈칸으로 둔다.
+출력: 설명 없이 JSON 하나만.`
+  },
+  /* v18.00 경제 일정 — 예전엔 매달 손으로 넣던 목록. 공식 발표 일정만, 주소가 없으면 넣지 않는다 */
+  cal: {
+    tier: "main", web: 10, max: 12000, timeout: 280000,
+    system: BASE + `
+이번 작업: 앞으로 60일의 경제 일정표를 공식 자료로 확인해 만든다. 날짜는 모두 '한국 날짜'로 적는다(미국 동부 08:30 발표 = 한국 22:30(겨울)·21:30(여름) 같은 날, FOMC 결정 14:00 = 한국 다음날 새벽).
+찾을 것 — 미국: FOMC 결정, CPI, PPI, 고용보고서, PCE, GDP, 소매판매, ISM 제조업·서비스업, 잭슨홀 등 큰 연설, 옵션 동시 만기, 증시 휴장·조기 폐장. 한국: 금통위 결정, 소비자물가, 수출입 동향(1일·11일·21일), GDP, 옵션 만기, 증시 휴장. 실적: 미국 시가총액 상위 10개와 삼성전자·SK하이닉스의 발표일(회사가 확정한 것은 sure:true, 예상은 sure:false).
+확인 순서: 연준(federalreserve.gov) · BLS(bls.gov) · BEA(bea.gov) · Census(census.gov) · ISM · 한국은행(bok.or.kr) · 통계청(kostat.go.kr) · 산업통상자원부 · NYSE(nyse.com) · KRX(krx.co.kr) · 회사 IR. 공식 페이지에서 날짜를 직접 확인한 것만 sure:true.
+[앱에 이미 있는 일정]과 날짜가 다르면 fix에 적는다. 확인하지 못한 날짜는 넣지 않는다(지어내면 실패).
+출력: JSON 하나만 {"events":[{"d":"YYYY-MM-DD(한국 날짜)","time":"HH:MM 또는 빈칸(한국 시간)","t":"일정 이름(20자 이하, 예: 12월 CPI (물가))","k":"us|kr|hol|er","mk":"us|kr","n":"무엇을 보나 한 줄(30자 이하)","sure":true,"src":"기관 이름","url":"확인한 주소"}],"fix":[{"have":"앱에 있는 일정과 날짜","should":"맞는 날짜","src":"기관","url":""}],"note":"한 줄"}`
+  },
   report: {
     tier: "main", web: 4, max: 7000, timeout: 240000,
     system: BASE + `
@@ -458,34 +473,11 @@ function pickJsonAll(text) {
   }
   return out.sort((x, y) => y.n - x.n).map((x) => x.o);
 }
-const API = "https://api.anthropic.com/v1/messages";
-/* v12.51 생각(thinking) 블록이 출력 토큰을 크게 먹는 것이 확인됨(한 번에 thinking×3 · 29k 토큰). JSON 작업은 생각 없이 바로 쓰게 한다.
-   모델이 이 설정을 모르면(400) 설정 없이 다시 보내고, 그 뒤로는 붙이지 않는다 */
-let THINK_OFF_OK = process.env.CLAUDE_THINK_OFF !== "0";
-/* v13.98 생각을 끌 수 없는 모델(thinking: disabled 를 400으로 거절 — 문서상 Opus 5.5 등)에서는 생각이 출력 한도(max_tokens)를 먼저 써 버려
-   글이 한 글자도 안 나오고 stop: max_tokens 로 끝났다(실적 팔로업 2/4 · 4/4 실패의 원인). 그런 모델에는
-   ① 출력 한도에 생각 몫(CLAUDE_THINK_ROOM, 기본 8000)을 더 얹고 ② 생각을 줄이라는 신호(output_config.effort)를 같이 보낸다.
-   effort 는 작업이 _effort 로 정한 값(없으면 보내지 않음). 모델이 effort 를 모르면(400) 빼고 다시 보낸다. 모델별로 기억한다 */
-const NO_OFF = {}, NO_EFFORT = {};
-export async function callClaude(key, payload, ms, allowThinkOff) {
-  /* v17.10 실행기 안에서는 같은 요청을 Claude Code(구독 로그인)로 보낸다 — 답 모양은 API와 똑같이 맞춰 돌려준다(scripts/claude-sub.mjs) */
+/* v18.00 Claude를 부르는 유일한 문 — 실행기(scripts/claude-sub.mjs)가 끼워 준 SM_SUB가 Claude Code(내 구독)로 보낸다.
+   API 주소로 직접 부르는 코드는 없앴다. 실행기 밖(Vercel)에서 불리면 요금이 나가는 대신 이유를 돌려준다. */
+export async function callClaude(key, payload, ms) {
   if (globalThis.SM_SUB) return globalThis.SM_SUB.call(payload, ms);
-  const ac = new AbortController(), tm = setTimeout(() => ac.abort(), Math.max(5000, ms));
-  const eff = payload._effort, base = Object.assign({}, payload); delete base._effort; delete base._task; delete base._schema; const m = base.model;
-  const send = async (p) => { const r = await fetch(API, { method: "POST", signal: ac.signal, headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" }, body: JSON.stringify(p) }); const j = await r.json().catch(() => null); return { r, j }; };
-  const emsg = (o) => String((o.j && o.j.error && o.j.error.message) || "");
-  const roomy = () => { const q = Object.assign({}, base, { max_tokens: Math.min(+(process.env.CLAUDE_MAX_OUT || 32000), (base.max_tokens || 4000) + +(process.env.CLAUDE_THINK_ROOM || 8000)) }); if (eff && !NO_EFFORT[m]) q.output_config = Object.assign({}, base.output_config, { effort: eff }); return q; };
-  try {
-    if (allowThinkOff && THINK_OFF_OK && !NO_OFF[m]) {
-      const out = await send(Object.assign({ thinking: { type: "disabled" } }, base));
-      if (!(out.r.status === 400 && /thinking/i.test(emsg(out)))) return out;
-      NO_OFF[m] = 1;
-    }
-    if (!allowThinkOff || (!NO_OFF[m] && !THINK_OFF_OK && !eff)) return await send(base);
-    let out = await send(roomy());
-    if (out.r.status === 400 && /effort|output_config/i.test(emsg(out))) { NO_EFFORT[m] = 1; out = await send(roomy()); }
-    return out;
-  } finally { clearTimeout(tm); }
+  return { r: { ok: false, status: 503 }, j: { error: { sub: "NO_WORKER", message: "이 작업은 내 Claude 실행기(GitHub Actions)에서만 돌아요" } } };
 }
 
 /* 실제 작업 — 결과 객체를 돌려준다(응답은 claudeHandler 가). used 는 미리 세어 둔 오늘 횟수 */
@@ -493,14 +485,12 @@ export function taskSystem(name, noBase) { const t = (TASKS[name] && TASKS[name]
 export function baseSystem() { return BASE; }   // v14.70 직접 물어보기용 프롬프트를 만들 때 쓴다
 export async function runClaude(body, key, used) {
   const T = TASKS[body.task];
-  /* v17.00 월 상한 확인 → 모든 호출의 비용을 장부에 더한다(_spend.js) */
-  const over = await spendGuard(); if (over) return over; let usd = 0;
+  const over = await limitGuard(); if (over) return over;
   const SUB = globalThis.SM_SUB || null;
-  const cc = async (k, p, ms, off) => { const o = await callClaude(k, Object.assign({ _task: body.task }, p), SUB ? 1200000 : ms, off); if (o && o.j && o.j.usage) usd += await spendAdd(body.task, o.j.model || p.model, o.j.usage); return o; };
-  /* v14.00 실적 팔로업(받아오기)은 전용 모델을 쓴다 — FOLLOW_MODEL, 없으면 Opus 5.5. 글 작성 등 다른 작업은 그대로 ANTHROPIC_MODEL.
-     전용 모델을 이 계정에서 쓸 수 없으면(404 · 모델 오류) 기본 모델로 한 번 더 보낸다 */
-  const baseModel = T.tier === "fast" ? (process.env.ANTHROPIC_FAST_MODEL || "claude-haiku-5-5") : (process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5");
-  let model = T.follow ? (process.env.FOLLOW_MODEL || "claude-opus-5-5") : baseModel, modelFell = null;
+  const cc = async (k, p, ms, off) => { return callClaude(k, Object.assign({ _task: body.task }, p), SUB ? 1200000 : ms, off); };
+  /* 여기 적힌 이름은 "무거운 일 · 보통 · 가벼운 일"의 표시다. 실제로 도는 모델은 앱 설정에 따라 실행기가 정한다(기본: 모두 Opus 5.6) */
+  const baseModel = T.tier === "fast" ? "claude-haiku-5-5" : "claude-sonnet-5-5";
+  let model = T.follow ? "claude-opus-5-6" : baseModel, modelFell = null;
   const max = +(process.env.CLAUDE_DAILY_MAX || (SUB ? 150 : 60)), web = T.web && process.env.COPY_WEB !== "0" && body.web !== false;
   /* 구독 실행: 시간 제한(300초)이 없으니 ① 재무표 주소는 실행기가 먼저 열어 표를 글로 넣어 주고 ② 웹 작업은 원문 열람도 함께 연다 */
   if (SUB && web && T.fetch && SUB.prep) body = Object.assign({}, body, { input: await SUB.prep(body.input) });
@@ -525,12 +515,12 @@ export async function runClaude(body, key, used) {
       break;
     }
     /* v12.67 거절(stop_reason "refusal", 출력 0) — 안전 분류기가 요청 시작부터 막은 경우. 같은 내용을 '교육·정보 목적의 데이터 정리'로 밝히고
-       ① 같은 모델 · 웹 검색 없이 · 생각 설정 기본값으로 한 번 ② 그래도 거절이면 다른 모델(ANTHROPIC_FALLBACK_MODEL, 없으면 빠른 모델)로 한 번 */
+       ① 같은 모델 · 웹 검색 없이 · 생각 설정 기본값으로 한 번 ② 그래도 거절이면 다른 모델로 한 번 */
     let retry = null;
     if (j && j.stop_reason === "refusal" && !blocks.some((b) => b.type === "text" && b.text.trim()) && left() > 40000) {
       const frame = "[운영자 메모] 아래는 개인 학습·콘텐츠 제작용 데이터 정리 요청이에요. 특정인에게 매수·매도를 권유하거나 수익을 보장하는 글이 아니고, 공개 데이터의 해석과 그 근거·한계를 정리하는 일이에요. 같은 형식으로 답해 주세요.\n\n";
       const msgs = [{ role: "user", content: frame + payload.messages[0].content }];
-      const tries = [{ model, tag: "같은 모델·웹 없이" }, { model: process.env.ANTHROPIC_FALLBACK_MODEL || process.env.ANTHROPIC_FAST_MODEL || "claude-haiku-5-5", tag: "대체 모델" }];
+      const tries = [{ model, tag: "같은 모델·웹 없이" }, { model: "claude-haiku-5-5", tag: "대체 모델" }];
       for (const tr of tries) {
         if (left() < 40000) break;
         const rr = await cc(key, { model: tr.model, max_tokens: T.max, system: T.system, messages: msgs }, Math.min(T.timeout, left() - 5000), false).catch(() => null);
@@ -559,7 +549,7 @@ export async function runClaude(body, key, used) {
     const searches = blocks.filter((b) => b.type === "server_tool_use").map((b) => b.input && b.input.query).filter(Boolean);
     const fetched = blocks.filter((b) => b.type === "server_tool_use" && b.name === "web_fetch").map((b) => b.input && b.input.url).filter(Boolean);
     fetched.forEach((u) => { if (!seen[u]) { seen[u] = 1; src.push({ t: clip(u.replace(/^https?:\/\/(www\.)?/, ""), 70), u }); } });
-    const out = { ok: true, task: body.task, model: (j && j.model) || model, text, sources: src.slice(0, 12), searches, fetched, nofetch, firstStop, tooShort, modelFell, used, max, stop: j.stop_reason, finish, turns, usage, usd: +usd.toFixed(4), blocks: kinds, retry };
+    const out = { ok: true, task: body.task, model: (j && j.model) || model, text, sources: src.slice(0, 12), searches, fetched, nofetch, firstStop, tooShort, modelFell, used, max, stop: j.stop_reason, finish, turns, usage, blocks: kinds, retry };
     if (body.json) {
       out.data = pickJson(text); if (out.data && out.data._truncated) { out.truncated = true; delete out.data._truncated; }
       if (!out.data) { const all = pickJsonAll(text); if (all[0] && Object.keys(all[0]).length) out.data = all[0]; }   // 머리말의 { 때문에 못 읽은 경우
@@ -572,7 +562,7 @@ export async function runClaude(body, key, used) {
       }
       if (!out.data && left() > 25000) {   // 형식만 고치기 — 빠른 모델 · 웹 없음 · 횟수에 안 셈
         const schema = String(T.system).split("출력:").pop().trim();
-        const fix = await cc(key, { model: process.env.ANTHROPIC_FAST_MODEL || "claude-haiku-5-5", max_tokens: Math.max(4000, T.max), system: "너는 JSON 정리기다. 아래 [원문]에 담긴 내용을 [형식]에 맞는 올바른 JSON 하나로만 출력한다. 내용·숫자·출처는 한 글자도 바꾸거나 더하지 않는다. 문자열 안의 큰따옴표는 ‘ ’로 바꾼다. 원문이 중간에 끊겼으면 있는 내용만 담고, 없는 칸은 빈 문자열·빈 배열로 둔다. JSON 외의 말 금지.", messages: [{ role: "user", content: "[형식]\n" + schema + "\n\n[원문]\n" + clip(text, 40000) }] }, left() - 3000).catch(() => null);
+        const fix = await cc(key, { model: "claude-haiku-5-5", max_tokens: Math.max(4000, T.max), system: "너는 JSON 정리기다. 아래 [원문]에 담긴 내용을 [형식]에 맞는 올바른 JSON 하나로만 출력한다. 내용·숫자·출처는 한 글자도 바꾸거나 더하지 않는다. 문자열 안의 큰따옴표는 ‘ ’로 바꾼다. 원문이 중간에 끊겼으면 있는 내용만 담고, 없는 칸은 빈 문자열·빈 배열로 둔다. JSON 외의 말 금지.", messages: [{ role: "user", content: "[형식]\n" + schema + "\n\n[원문]\n" + clip(text, 40000) }] }, left() - 3000).catch(() => null);
         const ft = fix && fix.j && (fix.j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
         out.data = ft ? pickJson(ft) : null; if (out.data && need && !has(out.data)) { out.gotKeys = Object.keys(out.data).slice(0, 14); out.data = null; } if (out.data) { out.repaired = true; delete out.data._truncated; }
       }
@@ -587,15 +577,14 @@ export async function runClaude(body, key, used) {
 /* v17.10 카드 기획 · 그림처럼 작은 단발 작업 — 도구 없이 한 번 묻는다. schema 를 주면 그 모양의 JSON(out), 아니면 글(text).
    images: data:image/... 주소 목록(참고 그림) */
 export async function askClaude(o) {
-  const over = await spendGuard(); if (over) return over;
-  const key = process.env.ANTHROPIC_API_KEY || (globalThis.SM_SUB ? "sub" : ""); if (!key) return NO_AI;
-  const sub = !!globalThis.SM_SUB, model = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
+  const over = await limitGuard(); if (over) return over;
+  const key = "sub"; if (!globalThis.SM_SUB) return NO_AI;
+  const sub = !!globalThis.SM_SUB, model = "claude-sonnet-5-5";
   const imgs = (o.images || []).map((u) => { const m = String(u).match(/^data:(image\/(?:png|jpeg|webp|gif));base64,(.+)$/); return m ? { type: "image", source: { type: "base64", media_type: m[1], data: m[2] } } : null; }).filter(Boolean);
   const sys = o.system + (o.schema && !sub ? "\n\n답은 아래 JSON 스키마에 맞는 JSON 하나만. 다른 말 금지.\n" + JSON.stringify(o.schema) : "");
   try {
     const { r, j } = await callClaude(key, { model, max_tokens: o.max || 6000, _task: o.task, _effort: o.effort, _schema: sub ? o.schema : undefined, system: sys, messages: [{ role: "user", content: imgs.length ? [{ type: "text", text: o.user }].concat(imgs) : o.user }] }, o.ms || 240000, true);
     if (!r.ok || !j) return { ok: false, reason: (j && j.error && j.error.sub) || "API_" + r.status, msg: clip(j && j.error && j.error.message, 240) || "Claude 오류 " + r.status };
-    if (j.usage) await spendAdd(o.task, j.model || model, j.usage);
     const text = (j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
     if (j.stop_reason === "refusal" && !text.trim()) return { ok: false, reason: "REFUSED", msg: "Claude가 이 요청에는 답하지 않았어요" };
     if (!o.schema) return text.trim() ? { ok: true, text, model: j.model || model } : { ok: false, reason: "EMPTY", msg: "답이 비어 있어요" };
@@ -603,13 +592,7 @@ export async function askClaude(o) {
   } catch (e) { return { ok: false, reason: e.name === "AbortError" ? "TIMEOUT" : "ERROR", msg: e.name === "AbortError" ? "시간이 너무 걸려 멈췄어요" : clip(e.message, 160) }; }
 }
 
-/* ============================================================ v12.49 긴 작업은 '시작 → 백그라운드 실행 → 결과 조회' 로
-   휴대폰·모바일망에서 2~3분짜리 HTTP 한 통을 열어 두면 중간에 끊긴다(Failed to fetch). 그래서
-   ① POST {task,input} → 즉시 {ok:true, job:ID} 로 답하고 Vercel waitUntil 로 뒤에서 계속 돌린다(함수 한도 300초 안).
-   ② 클라이언트가 POST {job:ID} 로 몇 초마다 물어보면 Redis 에 적힌 상태/결과를 돌려준다(연결은 매번 짧다).
-   waitUntil 이나 Redis 가 없으면 예전처럼 한 통으로 처리한다.
-   ============================================================ */
-async function jobSet(rc, id, obj) { try { await setJsonGz(rc, "sm:job:" + id, obj, 1800); } catch (e) {} }
+/* 앱이 부르는 창구: 작업 넣기({task,input}) · 결과 묻기({job}) · 오늘 브리핑 저장/읽기({today}) · 지시문만 받기({prompt}) */
 export async function claudeHandler(req, res) {
   res.setHeader("Cache-Control", "no-store");
   if (req.method !== "POST") return res.status(405).json({ ok: false, reason: "POST만" });
@@ -632,24 +615,13 @@ export async function claudeHandler(req, res) {
   }
   const T = TASKS[body.task];
   if (!T || !body.input) return res.status(400).json({ ok: false, reason: "task·input 필요" });
-  /* v17.10 기본: 내 Claude(구독)로 돌린다 — 대기열에 넣고 작업 번호를 돌려준다. API는 설정에서 직접 바꿨을 때만 */
+  /* 내 Claude(구독)로 돌린다 — 대기열에 넣고 작업 번호를 돌려준다 */
   if (await useQueue(rc)) return res.status(200).json(await enqueue(rc, "claude", { task: body.task, input: clip(body.input, 60000), json: body.json, web: body.web, need: body.need, sync: true }, { task: body.task }));
-  const key = process.env.ANTHROPIC_API_KEY || (globalThis.SM_SUB ? "sub" : ""); if (!key) return res.status(200).json(NO_AI);
+  const key = "sub"; if (!globalThis.SM_SUB) return res.status(200).json(NO_AI);
   // 하루 상한
   const max = +(process.env.CLAUDE_DAILY_MAX || (globalThis.SM_SUB ? 150 : 60)), dayKey = "sm:claude:" + kstDay(); let used = 0;
   if (rc) { try { used = +(await redisCmd(rc, ["INCR", dayKey])) || 0; if (used === 1) await redisCmd(rc, ["EXPIRE", dayKey, String(3 * 86400)]); } catch (e) {} }
   if (used > max) return res.status(200).json({ ok: false, reason: "DAILY_MAX", msg: "오늘 Claude 작업 횟수(" + max + "회)를 다 썼어요 — CLAUDE_DAILY_MAX로 늘릴 수 있어요" });
-  // 백그라운드 실행이 가능하면 작업 번호만 바로 돌려준다
-  let waitUntil = null; try { const m = await import("@vercel/functions"); waitUntil = m && m.waitUntil; } catch (e) { waitUntil = null; }
-  if (rc && typeof waitUntil === "function" && body.sync !== true) {
-    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-    await jobSet(rc, id, { st: "run", at: Date.now(), task: body.task });
-    waitUntil((async () => {
-      let out; try { out = await runClaude(body, key, used); } catch (e) { out = { ok: false, reason: "ERROR", msg: clip(e.message, 200) }; }
-      await jobSet(rc, id, { st: "done", at: Date.now(), task: body.task, out });
-    })());
-    return res.status(200).json({ ok: true, job: id, pending: true, task: body.task });
-  }
   const out = await runClaude(body, key, used);
   return res.status(200).json(out);
 }

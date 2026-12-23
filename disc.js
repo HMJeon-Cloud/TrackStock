@@ -38,7 +38,7 @@ function dsDart(id) { return "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=" + e
 function dsEnsure(fresh) {
   if (DS.disc && DS.guru && !fresh) return Promise.resolve();
   if (DS.loading) return DS.loading;
-  function get(q) { return fetch("/api/snap?" + q + "=1" + (fresh ? "&fresh=" + Date.now() : "")).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }); }
+  function get(q) { return fetch("/api/snap?" + q + "=1" + (fresh ? "&fresh=" + Date.now() : typeof smV === "function" ? smV() : "")).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }); }
   var rec = typeof fetchRecent === "function" ? fetchRecent().then(function (r) { if (r && typeof DATA !== "undefined") DATA.recentData = r; }).catch(function () {}) : Promise.resolve();
   DS.loading = Promise.all([get("disc"), get("guru"), rec]).then(function (a) { DS.disc = a[0] || { items: [], none: true }; DS.guru = a[1] || { gurus: [], none: true }; DS.loading = null; });
   return DS.loading;

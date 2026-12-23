@@ -114,6 +114,24 @@ async function fetchPrevClose(symbol) {
   return null;
 }
 
+/* v18.00 이미 받아 둔 '끝난 거래일'을 잃지 않는다.
+   한국 09시 수집은 국내 장이 막 열린 때라 야후가 코스피 · 코스닥 지수의 어제 봉을 빼고 준다 → 07시에 받은 어제 종가가 09시에 그제 값으로 되돌아갔다(12/23 실제 발생).
+   새 자료의 마지막 날이 지난 자료보다 앞이면, 지난 자료에만 있는 뒤쪽 날을 그대로 이어 붙인다.
+   안전장치: 겹치는 마지막 날의 종가가 1% 안에서 같을 때만(분할 등으로 값의 기준이 바뀌었으면 붙이지 않음) · 최대 5일 */
+export function keepTail(sym, cur, prev) {
+  if (!prev || !prev.t || !prev.t.length || !cur || !cur.t || !cur.t.length) return 0;
+  const n = cur.t.length, last = localDate(sym, cur.t[n - 1]), pd = prev.t.map((x) => localDate(sym, x)), at = pd.lastIndexOf(last);
+  if (at < 0 || at === pd.length - 1 || pd.length - 1 - at > 5) return 0;
+  if (!(prev.c[at] > 0) || Math.abs(cur.c[n - 1] / prev.c[at] - 1) > 0.01) return 0;
+  let k = 0;
+  for (let i = at + 1; i < pd.length; i++) {
+    if (!(prev.c[i] > 0)) continue;
+    ["t", "o", "h", "l", "c", "v"].forEach((f) => { if (cur[f]) cur[f].push(prev[f] ? prev[f][i] : f === "v" ? 0 : prev.c[i]); });
+    if (cur.a) cur.a.push(prev.a ? prev.a[i] : prev.c[i]); k++;
+  }
+  return k;
+}
+
 function toSnapshot(symbol, r, maxYears) {
   const q = r.indicators.quote[0];
   const adj = (r.indicators.adjclose && r.indicators.adjclose[0] && r.indicators.adjclose[0].adjclose) || null;
@@ -295,7 +313,7 @@ export default async function handler(req, res) {
   let prevRecent = null;
   try { const t = await getJsonGzText(redis, KEY.recent); if (t) prevRecent = JSON.parse(t); } catch (e) { /* 없으면 새로 */ }
   const recent = { generated: new Date().toISOString(), days: RECENT_DAYS, symbols: {}, flags: {} };
-  let recentOk = 0, flagged = 0;
+  let recentOk = 0, flagged = 0, tailKept = 0;
   // 오래 못 받은 종목부터 (시간이 모자라 끝까지 못 가도 매번 같은 종목만 빠지지 않게)
   // v9.4.1: UTC 0~2시(한국 9~11시) 수집은 코인 일봉이 막 마감된 때라 코인부터 받는다 (시간이 모자라도 코인은 빠지지 않게)
   const coinFirst = new Date().getUTCHours() < 3;
@@ -335,6 +353,7 @@ export default async function handler(req, res) {
         if (prev && prev.t && prev.t.length) { const lt = prev.t[prev.t.length - 1], j = s.t.indexOf(lt); if (j >= 0 && Math.abs(s.c[j] / prev.c[prev.c.length - 1] - 1) > 0.01) recent.flags[sym] = (recent.flags[sym] ? recent.flags[sym] + "," : "") + "revised"; }
         recent.symbols[sym] = { t: s.t, o: s.o, h: s.h, l: s.l, c: s.c, v: s.v, div: s.div, meta: s.meta };
         if (s.a) recent.symbols[sym].a = s.a;
+        if (keepTail(sym, recent.symbols[sym], prev)) { tailKept++; recent.flags[sym] = (recent.flags[sym] ? recent.flags[sym] + "," : "") + "tail"; }
         entries[sym] = { ...(entries[sym] || {}), recentAt: new Date().toISOString() };
         recentOk++;
       } catch (e) { /* 건너뛴다 */ }
@@ -419,7 +438,9 @@ export default async function handler(req, res) {
     if ((m === "us" || m === "kr") && d && b && d < b) behind.push(sym + " " + d.slice(5) + (recent.flags[sym] ? " (" + recent.flags[sym] + ")" : ""));
   }
   /* v12.91 코인도 늦은 것을 센다(전엔 미국·국내만) + 이번에 새로 못 받아 지난 값을 그대로 둔 종목 수를 남긴다 */
-  let coinBench = null; for (const sym of Object.keys(recent.symbols)) { if (mktOf(sym) === "coin") { const d = lastD(sym); if (d && (!coinBench || d > coinBench)) coinBench = d; } }
+  /* v18.00 코인 기준일은 '끝난 UTC 하루'를 넘지 않는다 — 한 종목이 진행 중인 날짜로 저장되면 나머지 73개가 모두 '늦음'으로 잘못 잡혔다 */
+  const coinCap = new Date(Date.now() - 86400e3).toISOString().slice(0, 10);
+  let coinBench = null; for (const sym of Object.keys(recent.symbols)) { if (mktOf(sym) === "coin") { const d = lastD(sym); if (d && d <= coinCap && (!coinBench || d > coinBench)) coinBench = d; } }
   if (coinBench) for (const sym of Object.keys(recent.symbols)) { if (mktOf(sym) === "coin") { const d = lastD(sym); if (d && d < coinBench) behind.push(sym + " " + d.slice(5) + " (코인)"); } }
   if (coinBench) bench.coin = coinBench;
   recent.check = { bench, behind: behind.length, repaired, kept: keptSyms.length };
@@ -507,7 +528,7 @@ export default async function handler(req, res) {
   /* ④ 실행 기록 — /api/config 에서 비밀값 없이 확인할 수 있게 남긴다 */
   const log = {
     at: new Date().toISOString(), elapsedMs: Date.now() - started,
-    symbols: symbols.length, symbolsFrom: symSource, recentOk, kept, flagged, flags: recent.flags, recentSaved, bench: recent.check && recent.check.bench, behind: behind.slice(0, 30), behindN: behind.length, repaired, historyUpdated: done.length,
+    symbols: symbols.length, symbolsFrom: symSource, recentOk, kept, flagged, flags: recent.flags, recentSaved, bench: recent.check && recent.check.bench, behind: behind.slice(0, 30), behindN: behind.length, repaired, tailKept, historyUpdated: done.length,
     historyFailed: failed.length, withHistory, manifestOk, yahoo: yahooStats,
     universe: universe && { ok: universe.ok, mkt: universe.mkt, n: universe.n, fresh: universe.fresh, kept: universe.kept, failed: universe.failed, list: universe.list, h429: universe.stats && universe.stats.h429, skipped: universe.skipped, error: universe.error || universe.reason, elapsedMs: universe.elapsedMs },
     failedSample: failed.slice(0, 5), keptSample: keptSyms.slice(0, 12),

@@ -2746,7 +2746,7 @@
   클라우드 저장을 켜고 "보유 현황 거래 기록도 함께 저장"을 선택한 경우에만 서버에 저장됩니다.
 </div></footer>
 
-<script>var SM_VER = "17.12"; document.addEventListener("DOMContentLoaded", function () { var e = document.getElementById("footVer"); if (e) e.textContent = "v" + SM_VER; });</script>
+<script>var SM_VER = "18.00"; document.addEventListener("DOMContentLoaded", function () { var e = document.getElementById("footVer"); if (e) e.textContent = "v" + SM_VER; });</script>
 <script src="tickers.js?v=9.5"></script>
 <script>
 "use strict";
@@ -3531,6 +3531,8 @@ function kstToday() {
   return d.toISOString().slice(0, 10);
 }
 
+/* v18.00 자료 주소에 붙이는 표시: 마지막 수집 시각 + 30분 칸. 새로 수집되면 주소가 달라져 CDN의 옛 사본을 받지 않는다 */
+function smV() { var u = DATA.config && DATA.config.updated; return "&v=" + (u ? String(u).replace(/\D/g, "").slice(0, 12) : "0") + "-" + Math.floor(Date.now() / 1800000); }
 /* 설정·manifest를 세션에 한 번만 읽는다 (둘 다 CDN 캐시) */
 function dataReady() {
   if (DATA.ready) return DATA.ready;
@@ -5165,9 +5167,12 @@ setTimeout(smBootDone, 3000);
 <!-- v12.13 앱 스크립트 한 곳에서 로드 — 버전은 SM_VER 하나만 올리면 전 파일 캐시가 같이 갱신된다(파일마다 ?v= 손으로 올리던 실수 방지). 순서는 의존 관계 그대로 -->
 <script>
 (function () {
-  var files = ["dataq.js","metrics.js","technical.js","company.js","compare.js","sim.js","insight.js","guide.js","watch.js","holdings.js","brief.js","channel.js","datahub.js","cards.js","ulkit.js","mind.js","issues.js","publish.js","periodic.js","story.js","deep.js","threads.js","reels.js","slides.js","onecard.js","aicard.js","onepage.js","picks.js","tpl.js","tplx.js","maker.js","lib.js","dividend.js","disc.js","gurux.js","gurux2.js","gurux3.js","ipo.js","macro.js","rebal.js","daily.js","hub.js","vs.js","report.js","archive.js","analyst.js","claudeui.js","ops.js","pro.js","tg.js","anx.js","ux.js","krx.js","core.js","edge.js","edgex.js","dd.js","admin.js","rank.js","rankbt.js","ranklog.js","follow.js","fuviz.js","cardx.js","calx.js","datax.js","clean.js","skin.js","shell.js","homex.js","stockx.js","viewx.js","chartx.js","briefx.js","opsx.js","worldx.js","subx.js","autox.js"];
+  var files = ["dataq.js","metrics.js","technical.js","company.js","compare.js","sim.js","insight.js","guide.js","watch.js","holdings.js","brief.js","channel.js","datahub.js","cards.js","ulkit.js","mind.js","issues.js","publish.js","periodic.js","story.js","deep.js","threads.js","reels.js","slides.js","onecard.js","aicard.js","onepage.js","picks.js","tpl.js","tplx.js","maker.js","lib.js","dividend.js","disc.js","gurux.js","gurux2.js","gurux3.js","ipo.js","macro.js","rebal.js","daily.js","hub.js","vs.js","report.js","archive.js","analyst.js","claudeui.js","ops.js","pro.js","tg.js","anx.js","ux.js","krx.js","core.js","edge.js","edgex.js","dd.js","admin.js","rank.js","rankbt.js","ranklog.js","follow.js","fuviz.js","cardx.js","calx.js","datax.js","clean.js","skin.js","shell.js","homex.js","stockx.js","viewx.js","chartx.js","note.js","briefx.js","opsx.js","worldx.js","reportx.js","subx.js","autox.js","deepx.js","analystx.js","corex.js","followx.js","gurux4.js","makex.js","deskx.js","briefv.js","cardv.js"];
   document.write(files.map(function (f) { return '<script src="' + f + '?v=' + SM_VER + '" onerror="(window.SM_MISS=window.SM_MISS||[]).push(\'' + f + '\')"><\/script>'; }).join(""));
 })();
+
+  /* v18.00 저장소에 빠진 파일이 있으면 어느 화면에서든 운영자에게 알린다(빈 화면만 보이는 일을 막으려고) */
+  window.addEventListener("load", function () { var own = false; try { own = !!localStorage.getItem("sm.owner"); } catch (e) {} if (!own || !(window.SM_MISS || []).length) return; var d = document.createElement("div"); d.setAttribute("role", "alert"); d.style.cssText = "position:fixed;left:12px;right:12px;bottom:12px;z-index:9999;background:#14161c;color:#fff;padding:14px 18px;border-radius:8px;font:600 14.5px/1.6 Pretendard,sans-serif"; d.textContent = "GitHub에 올라가지 않은 파일이 있어요: " + SM_MISS.join(", ") + ". 이 파일을 올리면 화면이 정상으로 돌아와요."; document.body.appendChild(d); });
 </script>
 <script src="ui.js?v=16.1"></script>
 <script src="snapshot.js?v=16.1"></script>

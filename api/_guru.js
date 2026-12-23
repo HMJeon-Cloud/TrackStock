@@ -87,7 +87,7 @@ export const aiRec = (d, g, nt, extra) => Object.assign(cleanAi(d), { at: Date.n
 export async function claudeSlot(rc) { let cu = 0; try { cu = +(await redisCmd(rc, ["INCR", "sm:claude:" + kstDay()])) || 0; } catch (e) {} return { cu, over: cu > +(process.env.CLAUDE_DAILY_MAX || (globalThis.SM_SUB ? 150 : 60)) }; }
 /* 발언 조사 · 해석 한 건 — 서버 자동(한 사람씩 · 한 번에 처리)이 같이 쓴다 */
 export async function runNote(rc, G, prof) {
-  if (!(await aiReady(rc))) return NO_AI; const key = process.env.ANTHROPIC_API_KEY || "sub";
+  if (!(await aiReady(rc))) return NO_AI; const key = "sub";
   const sl = await claudeSlot(rc); if (sl.over) return { ok: false, msg: "오늘 Claude 작업 횟수(CLAUDE_DAILY_MAX)를 다 썼어요" };
   const gd = (await readDoc(rc, DISC_KEY.guru)) || { gurus: [] }, g = (gd.gurus || []).filter((x) => x.id === G.id)[0] || null, D0 = await readAi(rc);
   let out; try { out = await runClaude({ task: "guruN", input: inNote(G, g, prof, D0.notes[G.id]), json: true, need: ["views"] }, key, sl.cu); } catch (e) { out = { ok: false, msg: String(e.message).slice(0, 160) }; }
@@ -96,7 +96,7 @@ export async function runNote(rc, G, prof) {
   return { ok: true, note: rec, tok: out.usage || null };
 }
 export async function runRead(rc, G, prof, ty) {
-  if (!(await aiReady(rc))) return NO_AI; const key = process.env.ANTHROPIC_API_KEY || "sub";
+  if (!(await aiReady(rc))) return NO_AI; const key = "sub";
   const gd = (await readDoc(rc, DISC_KEY.guru)) || { gurus: [] }, g = (gd.gurus || []).filter((x) => x.id === G.id)[0] || null;
   if (G.voice) return { ok: false, voice: true, msg: "발언형 인물이에요(13F 없음) — 발언 조사만 해요" };
   if (!g) return { ok: false, msg: "이 인물의 13F를 아직 받지 않았어요 — GitHub의 'SEC 13F 수집'을 먼저 실행해 주세요" };
@@ -163,7 +163,7 @@ export async function guruHandler(req, res, viaCron) {
     let data = null, model = null;
     if (b.save) { data = parseAnswer(b.text); if (!data || !data.head) return res.status(200).json(BAD); }
     else { if (await useQueue(rc)) return res.status(200).json(await enqueue(rc, "guru", { sum: 1, ctx: String(b.ctx || "").slice(0, 6000), people: b.people }, { task: "guruS" }));   // v17.10 내 Claude(구독)로
-      if (!(await aiReady(rc))) return res.status(200).json(NO_AI); const key = process.env.ANTHROPIC_API_KEY || "sub"; const sl = await claudeSlot(rc); if (sl.over) return res.status(200).json({ ok: false, msg: "오늘 Claude 작업 횟수를 다 썼어요" });
+      if (!(await aiReady(rc))) return res.status(200).json(NO_AI); const key = "sub"; const sl = await claudeSlot(rc); if (sl.over) return res.status(200).json({ ok: false, msg: "오늘 Claude 작업 횟수를 다 썼어요" });
       let out; try { out = await runClaude({ task: "guruS", input: inp, json: true, need: ["head", "view"] }, key, sl.cu); } catch (e) { out = { ok: false, msg: String(e.message).slice(0, 160) }; }
       if (!out || !out.ok || !out.data) return res.status(200).json({ ok: false, msg: "종합 해석 실패: " + String((out && (out.msg || out.reason)) || "응답 없음").slice(0, 120) }); data = out.data; model = out.model || null; }
     let rec; await updAi(rc, (D) => { rec = D.sum = Object.assign(cleanSum(data), { at: Date.now(), period: per, manual: !!b.save, model }); }); return res.status(200).json({ ok: true, sum: rec });
