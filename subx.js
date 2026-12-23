@@ -101,11 +101,11 @@ function smSvgCard(svg, W, H) {
     var op = 1; for (var e = t; e && e !== live; e = e.parentNode) { var o = parseFloat(getComputedStyle(e).opacity); if (isFinite(o)) op *= o; }
     T.push({ s: s, x: at("x", 0) + at("dx", 0), y: at("y", 0) + at("dy", 0), fs: parseFloat(cs.fontSize) || 32, fw: cs.fontWeight || "700", fill: /^(none|url)/.test(cs.fill) ? "#ffffff" : cs.fill, al: { middle: "center", end: "right" }[cs.textAnchor] || "left", bl: /middle|central/.test(cs.dominantBaseline) ? "middle" : /hanging|text-before/.test(cs.dominantBaseline) ? "top" : "alphabetic", m: m, op: op }); t.parentNode.removeChild(t); }); } finally { host.remove(); }
   var src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(live));
-  var fonts = document.fonts && document.fonts.load ? Promise.all(["500", "700", "800"].map(function (w) { return document.fonts.load(w + " 40px Pretendard", "가1").catch(function () {}); })) : Promise.resolve();
+  var fonts = (typeof fxFull === "function" ? fxFull() : Promise.resolve(false)).then(function (y) { return y || !document.fonts || !document.fonts.load ? null : document.fonts.load('700 40px "Pretendard Variable"', T.map(function (t) { return t.s; }).join("")); }).catch(function () {});
   return Promise.all([aiLoadImg(src), fonts]).then(function (r) {
     var cv = document.createElement("canvas"); cv.width = W; cv.height = H; var g = cv.getContext("2d"), small = 0; g.drawImage(r[0], 0, 0, W, H);
     T.forEach(function (t) { g.save(); var a = t.m ? t.m.a : 1, d = t.m ? t.m.d : 1, x = t.m ? t.m.a * t.x + t.m.c * t.y + t.m.e : t.x, y = t.m ? t.m.b * t.x + t.m.d * t.y + t.m.f : t.y, fs = t.fs * Math.min(Math.abs(a), Math.abs(d)); g.globalAlpha = t.op; g.textAlign = t.al; g.textBaseline = t.bl; g.fillStyle = t.fill;
-      var font = function (z) { g.font = t.fw + " " + z + "px Pretendard, 'Noto Sans KR', sans-serif"; return g.measureText(t.s).width; }, room = t.al === "left" ? W - 36 - x : t.al === "right" ? x - 36 : 2 * Math.min(x - 36, W - 36 - x), w = font(fs); if (room > 60 && w > room) { fs = Math.max(18, fs * room / w); font(fs); small++; } g.fillText(t.s, x, y); g.restore(); });
+      var font = function (z) { g.font = t.fw + " " + z + "px " + CARD_FONT; return g.measureText(t.s).width; }, room = t.al === "left" ? W - 36 - x : t.al === "right" ? x - 36 : 2 * Math.min(x - 36, W - 36 - x), w = font(fs); if (room > 60 && w > room) { fs = Math.max(18, fs * room / w); font(fs); small++; } g.fillText(t.s, x, y); g.restore(); });
     return { cv: cv, lines: T.map(function (t) { return t.s; }), shrunk: small };
   });
 }

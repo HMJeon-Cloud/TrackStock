@@ -93,7 +93,7 @@ function atBuild(x, R) {   // 화면에 띄우지 않고 묶음을 그린다 →
   if (x.rp) { RP.cur = x.rp.rp; RP.ai = x.rp.ai; return hubFonts(function () { return rpDeck(x.rp.rp); }); }
   if (briefState.market !== x.mk) smSetMk(x.mk, true); try { briefState.issues = issuesCompute(briefState.recent, { market: x.mk, popular: briefState.popular }); } catch (e) {}
   if (typeof HUB !== "undefined") HUB.useToday = false; CARD_TXT = "";
-  var S = hubSrc(x.ctx); return S ? Promise.resolve(S.prep()).then(function () { return hubFonts(S.build); }) : aiDeck(x.ctx).then(function (d) { CARD_TXT = ""; return aiDeck(x.ctx).then(function (e) { return e.list; }); });
+  var S = hubSrc(x.ctx); return S ? Promise.resolve(S.prep()).then(function () { return hubFonts(S.build); }) : aiDeck(x.ctx).then(function (d) { return d.list; });   // v18.01 글꼴 준비 · 다시 그리기 · 깨진 글자 검사는 fontx.js가 맡는다
 }
 function atCap(x, list) {   // 규칙으로 쓴 업로드 글(숫자는 앱 값 그대로)
   var V = []; try {
@@ -106,17 +106,17 @@ function atJpeg(cv) { var u = cv.toDataURL("image/jpeg", 0.86), b = u.slice(u.in
 function atCards(R) {
   var L = atDeckList(R); (R.rp || []).forEach(function (r) { L.push({ mk: "all", ctx: "report:" + r.rp.id, t: r.rp.title, rp: r }); });
   if (!L.length) return { st: "skip", msg: "이번 시각에 만들 카드가 없어요" };
-  R.decks = []; var fails = [], size0 = hubSize(), up = 0, lost = 0; if (size0 !== "post") cardSizeApply("post");
-  return L.reduce(function (p, x) { return p.then(function () {
-    return atLimit(atBuild(x, R), 90000, x.t).then(function (list) {
+  R.decks = []; var fails = [], miss = [], size0 = hubSize(), up = 0, lost = 0; if (size0 !== "post") cardSizeApply("post");
+  return L.reduce(function (p, x) { return p.then(function () { if (typeof FX !== "undefined") FX.last = "";
+    return atLimit(atBuild(x, R), 150000, x.t).then(function (list) {
       if (!list || !list.length) throw new Error("데이터가 아직 없어요");
-      var d = R.decks.length, D = { d: d, ctx: x.ctx, mk: x.mk, t: x.t, why: x.why || "", n: list.length, names: list.map(function (i) { return i.name; }), cap: atCap(x, list), txt: String(CARD_TXT || "").slice(0, 3500), up: 0 }; R.decks.push(D); AT.run.now = x.t;
+      var d = R.decks.length, D = { d: d, ctx: x.ctx, mk: x.mk, t: x.t, why: x.why || "", n: list.length, names: list.map(function (i) { return i.name; }), cap: atCap(x, list), txt: String(CARD_TXT || "").slice(0, 3500), up: 0 }; if (typeof FX !== "undefined") { D.fx = FX.ver; if (FX.last) { D.miss = FX.last.slice(0, 40); miss.push(x.t + "(" + D.miss + ")"); } } R.decks.push(D); AT.run.now = x.t;
       return list.reduce(function (q, it, i) { return q.then(function () { var b64 = atJpeg(it.cv); AT.img[[atDay(), R.slot, d, i].join(":")] = b64; return atPost({ img: { day: atDay(), slot: R.slot, d: d, i: i, b64: b64 } }).then(function (j) { if (j && j.ok) { D.up++; up++; } else lost++; }).catch(function () { lost++; }); }); }, Promise.resolve());
     }).catch(function (e) { fails.push(x.t + " — " + e.message); });
   }); }, Promise.resolve()).then(function () {
     if (size0 !== "post") cardSizeApply(size0); CARD_STYLE = "regular"; CARD_SERIES = ""; CARD_UNIT = ""; CARD_MKT = null; var n = R.decks.reduce(function (a, d) { return a + d.n; }, 0);
     if (!R.decks.length) throw new Error(fails.join(" / ") || "그리지 못했어요");
-    return { st: fails.length || lost ? "warn" : "ok", msg: R.decks.length + "묶음 " + n + "장" + (lost ? " · 서버에 못 올린 " + lost + "장(이 기기에서 다시 그릴 수 있어요)" : "") + (fails.length ? " / 못 만든 묶음: " + fails.join(" / ") : "") };
+    return { st: fails.length || lost || miss.length ? "warn" : "ok", msg: R.decks.length + "묶음 " + n + "장" + (miss.length ? " · 글꼴에 없어 깨진 글자가 남은 묶음: " + miss.join(", ") : "") + (lost ? " · 서버에 못 올린 " + lost + "장(이 기기에서 다시 그릴 수 있어요)" : "") + (fails.length ? " / 못 만든 묶음: " + fails.join(" / ") : "") };
   });
 }
 /* ---------- 업로드 글: 위에서부터 N개만 Claude로 다듬고, 숫자 대조 + 검수 ---------- */

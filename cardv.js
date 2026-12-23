@@ -7,7 +7,7 @@ var CV = { paper: false, used: false, ok: true };
 var CV_PAPER = { ink: "#ffffff", onInk: "#14161c", onInk2: "#3d4452", onInk3: "#7a8494", inkLine: "#d9dce1", inkPanel: "#f3f4f6", gold: "#a87118", barDim: "#cdd2da", stairs: ["#eceef1", "#e4e7eb", "#dadee4", "#cfd4dc", "#c3cad4", "#b6bfca"] };
 (function () {
   if (typeof cFont !== "function" || typeof nbFoot !== "function") return;
-  var f0 = cFont; cFont = function (g, size, w) { if (CV.paper && w === 900) { CV.used = true; g.font = "600 " + size + 'px "Noto Serif KR","Nanum Myeongjo",serif'; } else f0(g, size, w); };
+  var f0 = cFont; cFont = function (g, size, w) { if (CV.paper && w === 900) { CV.used = true; g.font = "600 " + size + 'px "Noto Serif KR","Pretendard Variable","Noto Sans KR Variable","Nanum Myeongjo",serif'; } else f0(g, size, w); };
   /* 기록한 그리기를 세로 자리만 바꿔 다시 그린다. k = 간격 비율, fk = 글자 비율 */
   function replay(ctx, ops, s0, s1, k, fk) {
     var Y = function (y) { return s1 + (y - s0) * k; }, H = function (h) { return Math.abs(h) <= 5 ? h : h * k; }; ctx.save();
