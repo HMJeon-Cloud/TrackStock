@@ -12,14 +12,17 @@ const ROOT = process.env.APP_ROOT || join(dirname(fileURLToPath(import.meta.url)
 const BIN = process.env.CLAUDE_BIN || "claude", WORK = mkdtempSync(join(tmpdir(), "smc-")), HOME = mkdtempSync(join(tmpdir(), "smh-"));
 const kstTxt = (ms) => { const d = new Date(ms + 9 * 3600e3), n = new Date(Date.now() + 9 * 3600e3), hm = d.toISOString().slice(11, 16); return d.toISOString().slice(0, 10) === n.toISOString().slice(0, 10) ? "오늘 " + hm : d.getUTCMonth() + 1 + "/" + d.getUTCDate() + " " + hm; };
 
-/* ---------- 어떤 모델로 돌릴까 ---------- 깊은 분석 = opus · 글과 카드 = sonnet · 형식 검사 = haiku (앱 설정에서 바꿀 수 있다) */
+/* ---------- 어떤 모델로 돌릴까 ---------- v17.11 기본은 모든 작업을 Opus 5.6으로(운영자 결정). 별칭(opus)은 Claude Code 버전에 따라 5.5로 풀릴 수 있어 정확한 이름을 쓴다
+   mix = 깊은 분석과 그림은 Opus · 글과 카드는 Sonnet · 형식 검사는 Haiku   save = Sonnet 위주 (앱 설정에서 바꿀 수 있다) */
+export const OPUS = "claude-opus-5-6", SONNET = "claude-sonnet-5-6", HAIKU = "claude-haiku-5-5";
 const DEEP = /^(world|daily|follow[A-Z]?|guru[A-Z]|analyst|inspect|retro)$/, FAST = /^(check|anomaly|ping)$/;
-export function pickModel(brain, task, asked) {
-  if (/haiku/.test(String(asked || "")) && !DEEP.test(task)) return "haiku";   // 형식만 고치는 짧은 일
-  if (brain === "best") return FAST.test(task) ? "sonnet" : "opus"; if (brain === "save") return FAST.test(task) ? "haiku" : "sonnet";
-  return FAST.test(task) ? "haiku" : DEEP.test(task) || task === "image" ? "opus" : "sonnet";
+export function pickModel(mode, task, asked) {
+  if (mode !== "mix" && mode !== "save") return OPUS;
+  if (/haiku/.test(String(asked || "")) && !DEEP.test(task)) return HAIKU;   // 형식만 고치는 짧은 일
+  if (mode === "save") return FAST.test(task) ? HAIKU : SONNET;
+  return FAST.test(task) ? HAIKU : DEEP.test(task) || task === "image" ? OPUS : SONNET;
 }
-const pickEffort = (brain, task) => (FAST.test(task) || task === "followF" || task === "read" ? "low" : brain === "save" ? "medium" : DEEP.test(task) ? "high" : "medium");
+const pickEffort = (mode, task) => (FAST.test(task) || task === "followF" || task === "read" ? "low" : mode === "save" ? "medium" : DEEP.test(task) ? "high" : "medium");
 
 /* ---------- API 요청 모양 → Claude Code 입력 ---------- */
 function flat(messages) {   // 이어 묻기(검색 뒤 마무리 등)도 글 하나로 펴서 보낸다
@@ -35,7 +38,7 @@ const NOTE = (web, fetch) => web || fetch ? `
 
 export function makeSub(o) {
   const say = o.say || (() => {}), TOKEN = process.env.CLAUDE_CODE_OAUTH_TOKEN || ""; let live = 0; const waitQ = [], MAX = o.lanes || 3;
-  const SUB = { brain: "balance", weekMax: 85, use: null, lim: null, dirty: false, err: undefined, okAt: 0, model: "", used: o.used || (() => {}), kids: new Set() };
+  const SUB = { mode: "opus56", weekMax: 85, use: null, lim: null, dirty: false, err: undefined, okAt: 0, model: "", log: [], used: o.used || (() => {}), kids: new Set() };
   const setLim = (until, msg, kind) => { SUB.lim = { until, msg, kind }; SUB.dirty = true; };
   /* 새 일을 시작해도 되나 */
   SUB.guard = () => {
@@ -51,11 +54,11 @@ export function makeSub(o) {
   SUB.call = (payload, ms) => slot(async () => {
     const g = SUB.guard(); if (g) return bad(429, g.reason, g.msg);
     const task = String(payload._task || "etc"), T = payload.tools || [], web = (T.find((t) => t.name === "web_search") || {}).max_uses || 0, fet = (T.find((t) => t.name === "web_fetch") || {}).max_uses || 0;
-    const model = pickModel(SUB.brain, task, payload.model), { text, imgs } = flat(payload.messages), id = Math.random().toString(36).slice(2, 9), sysF = join(WORK, "sys-" + id + ".txt");
+    const model = pickModel(SUB.mode, task, payload.model), { text, imgs } = flat(payload.messages), id = Math.random().toString(36).slice(2, 9), sysF = join(WORK, "sys-" + id + ".txt");
     writeFileSync(sysF, String(payload.system || "") + NOTE(web, fet));
     const tools = [web ? "WebSearch" : "", fet ? "WebFetch" : ""].filter(Boolean).join(",");
-    const args = ["-p", "--safe-mode", "--strict-mcp-config", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--permission-mode", "dontAsk", "--permission-prompts", "none", "--system-prompt-file", sysF, "--model", model, "--effort", pickEffort(SUB.brain, task), "--tools", tools];
-    if (tools) args.push("--allowedTools", tools, "--max-turns", String(Math.max(12, (web + fet) * 2 + 8))); if (model === "opus") args.push("--fallback-model", "sonnet"); if (payload._schema) args.push("--json-schema", JSON.stringify(payload._schema));
+    const args = ["-p", "--safe-mode", "--strict-mcp-config", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--permission-mode", "dontAsk", "--permission-prompts", "none", "--system-prompt-file", sysF, "--model", model, "--effort", pickEffort(SUB.mode, task), "--tools", tools];
+    if (tools) args.push("--allowedTools", tools, "--max-turns", String(Math.max(12, (web + fet) * 2 + 8))); if (payload._schema) args.push("--json-schema", JSON.stringify(payload._schema));
     const env = { PATH: process.env.PATH, HOME, TMPDIR: process.env.TMPDIR || tmpdir(), LANG: "C.UTF-8", TZ: "Asia/Seoul", CLAUDE_CODE_OAUTH_TOKEN: TOKEN, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", DISABLE_AUTOUPDATER: "1" };
     ["HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS"].forEach((k) => { if (process.env[k]) env[k] = process.env[k]; }); if (process.env.SM_TEST_API) env.ANTHROPIC_BASE_URL = process.env.SM_TEST_API;
     const t0 = Date.now(), R = { seg: [[]], links: [], blocks: [], err: "", res: null, lim: null, over: false, retry: "" };
@@ -83,6 +86,7 @@ export function makeSub(o) {
       const m = (R.err + " " + (X.is_error ? X.result || "" : "") + " " + R.retry).trim();
       if (/authenticat|401|OAuth|\/login|log in|invalid.*token|setup-token/i.test(m)) { SUB.err = { at: Date.now(), k: "TOKEN", msg: "구독 토큰이 만료됐거나 잘못됐어요 — PC에서 claude setup-token을 다시 실행해 GitHub의 CLAUDE_CODE_OAUTH_TOKEN 값을 바꿔 주세요" }; SUB.dirty = true; return bad(401, "TOKEN", SUB.err.msg); }
       if (/limit/i.test(m) && /reset|usage|hit your/i.test(m)) return limited({ rateLimitType: /week/i.test(m) ? "seven_day" : "five_hour" });
+      if (/model/i.test(m) && /not exist|not have access|not available|may not|issue with the selected|requires|not_found/i.test(m)) return bad(404, "MODEL", "내 구독에서 " + model.replace(/^claude-/, "") + " 모델을 부르지 못했어요 — 잠시 뒤에도 같으면 '오늘 결과 > 설정'에서 모델을 바꿔 주세요");
       if (/overloaded|529|server_error|500|503/i.test(m)) return bad(529, "BUSY", "지금 Claude가 붐벼요 — 잠시 뒤 다시 눌러 주세요");
       if (!(X.subtype === "error_max_turns" && R.seg.flat().join("").trim())) return bad(500, "CLAUDE", "Claude Code 오류: " + (m.slice(0, 160) || X.subtype || "코드 " + code));
     }
@@ -91,7 +95,7 @@ export function makeSub(o) {
     const fetched = R.blocks.filter((b) => b.name === "web_fetch").map((b) => b.input.url), seen = {}, cites = []; const add = (t, u) => { if (u && !seen[u] && cites.length < 12) { seen[u] = 1; cites.push({ title: t, url: u }); } };
     R.links.filter((l) => ans.indexOf(l.u) >= 0 || fetched.indexOf(l.u) >= 0).forEach((l) => add(l.t, l.u)); if (cites.length < 4) R.links.slice(0, 6).forEach((l) => add(l.t, l.u));
     const U = X.usage || {}, mu = Object.keys(X.modelUsage || {}).sort((a, b) => (X.modelUsage[b].outputTokens || 0) - (X.modelUsage[a].outputTokens || 0))[0] || model, tok = (U.input_tokens || 0) + (U.output_tokens || 0) + (U.cache_creation_input_tokens || 0) + (U.cache_read_input_tokens || 0);
-    SUB.okAt = Date.now(); SUB.model = mu; if (SUB.err !== null) SUB.err = null; if (SUB.lim && SUB.lim.until <= Date.now()) SUB.lim = null; SUB.dirty = true; SUB.used({ task, tok });
+    SUB.okAt = Date.now(); SUB.model = mu; if (SUB.err !== null) SUB.err = null; if (SUB.lim && SUB.lim.until <= Date.now()) SUB.lim = null; SUB.dirty = true; SUB.used({ task, tok }); SUB.log.push({ task, model: mu, sec });
     say("  Claude " + task + " · " + mu.replace(/^claude-/, "") + " · " + sec + "초" + (R.blocks.length ? " · 검색 " + R.blocks.filter((b) => b.name === "web_search").length + " · 원문 " + fetched.length : ""));
     return { r: { ok: true, status: 200 }, j: { model: mu, stop_reason: X.stop_reason === "max_turns" || X.subtype === "error_max_turns" ? "end_turn" : X.stop_reason || "end_turn", content: R.blocks.concat([{ type: "text", text: ans, citations: cites }]), usage: { input_tokens: (U.input_tokens || 0) + (U.cache_creation_input_tokens || 0) + (U.cache_read_input_tokens || 0), output_tokens: U.output_tokens || 0 } } };
   });
@@ -131,7 +135,7 @@ export async function startWorker(o) {
   let priv = null; try { const ev = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, "utf8")); priv = !!(ev.repository && ev.repository.private); } catch (e) {}
   const H = await api({ hello: { wid, ver, token: !!process.env.CLAUDE_CODE_OAUTH_TOKEN, repo: process.env.GITHUB_REPOSITORY || "", ref: process.env.GITHUB_REF_NAME || "main", priv } }, 3);
   if (!H.ok) { say(H.status === 401 ? "서버가 거절했어요(401) — CRON_SECRET이 다르거나 v17.10이 아직 배포되지 않았어요" : "앱 서버에 연결하지 못했어요: " + H.msg); return { ok: false, stop: async () => {}, msg: H.msg || "401" }; }
-  const setCfg = (c) => { if (c) { SUB.brain = c.brain || SUB.brain; SUB.weekMax = c.weekMax || SUB.weekMax; } }; setCfg(H.cfg); SUB.use = H.use; if (H.lim && H.lim.until > Date.now()) SUB.lim = H.lim;
+  const setCfg = (c) => { if (c) { SUB.mode = c.model || SUB.mode; SUB.weekMax = c.weekMax || SUB.weekMax; } }; setCfg(H.cfg); SUB.use = H.use; if (H.lim && H.lim.until > Date.now()) SUB.lim = H.lim;
   say("내 Claude 실행기 준비 — Claude Code " + (ver || "없음") + (process.env.CLAUDE_CODE_OAUTH_TOKEN ? "" : " · 구독 토큰 없음!") + " · 대기 " + H.wait + "건");
   const imp = (f) => import(pathToFileURL(join(ROOT, "api", f)).href), HND = { claude: (await imp("_claude.js")).claudeHandler, copy: (await imp("_copy.js")).copyHandler, ai: (await imp("_aicard.js")).aiHandler, guru: (await imp("_guru.js")).guruHandler, follow: (await imp("_follow.js")).followHandler };
   const u = new URL(site), exec = async (J) => {
@@ -151,7 +155,7 @@ export async function startWorker(o) {
     while (!stop) {
       while (local.length && run.size < LANES) go(local.shift());
       if (run.size < LANES) { const t = await api({ take: Object.assign(st(), { n: LANES - run.size, nomust: SUB.guard() ? 1 : 0 }) }, 1); (t.jobs || []).forEach(go); if ((t.jobs || []).length) { quiet = Date.now(); continue; } }
-      if (o.idle && !run.size && !local.length && Date.now() - quiet > o.idle) { const b = await api({ bye: { wid } }, 2); if (!b.wait || SUB.guard()) break; await api({ hello: { wid, ver, token: true } }); continue; }
+      if (o.idle && !run.size && !local.length && Date.now() - quiet > (n ? o.idle : Math.min(o.idle, 10000))) { const b = await api({ bye: { wid } }, 2); if (!b.wait || SUB.guard()) break; await api({ hello: { wid, ver, token: true } }); continue; }
       await Promise.race([sleep(run.size || Date.now() - quiet < 60000 ? 2500 : 5000), ...run.values()]);
     }
   })();

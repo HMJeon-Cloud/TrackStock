@@ -17,7 +17,7 @@ export function cfgDirty() { CFG_AT = 0; }
 export async function subCfg(rc) {
   if (CFG && now() - CFG_AT < 15000) return CFG;
   let c = {}; try { const t = await redisCmd(rc, ["GET", "sm:auto:cfg"]); c = t ? JSON.parse(t) : {}; } catch (e) {}
-  CFG = { via: c.via === "api" ? "api" : "sub", brain: /^(best|balance|save)$/.test(c.brain) ? c.brain : "balance", weekMax: c.weekMax != null ? Math.max(10, Math.min(100, +c.weekMax || 85)) : 85 }; CFG_AT = now(); return CFG;
+  CFG = { via: c.via === "api" ? "api" : "sub", model: /^(opus56|mix|save)$/.test(c.model) ? c.model : "opus56", weekMax: c.weekMax != null ? Math.max(10, Math.min(100, +c.weekMax || 85)) : 85 }; CFG_AT = now(); return CFG;
 }
 /* 이 요청을 대기열로 보내야 하나 — 실행기 안에서는 언제나 직접 돈다 */
 export async function useQueue(rc) { if (inWorker()) return false; rc = rc || redisConf(); return !!rc && (await subCfg(rc)).via === "sub"; }
@@ -104,7 +104,7 @@ export async function wkHandler(req, res, robot) {
 }
 export async function subStatus(rc) {
   const c = await subCfg(rc), i = await subInfo(rc), W = await workers(rc), m = await hall(rc, "sm:sub:" + kstMonth()).catch(() => ({})), by = {}; Object.keys(m).forEach((k) => { if (k.indexOf("t:") === 0) by[k.slice(2)] = +m[k]; });
-  return { ok: true, via: c.via, brain: c.brain, weekMax: c.weekMax, info: { okAt: i.okAt || 0, model: i.model || "", seen: i.seen || 0, repo: i.repo || "", priv: i.priv, use: i.use || null, lim: i.lim && i.lim.until > now() ? i.lim : null, err: i.err || null, token: i.token }, alive: W.length, running: W.reduce((a, w) => a + (w.run || []).length, 0), wait: +(await redisCmd(rc, ["LLEN", "sm:wq"]).catch(() => 0)) || 0, gh: !!(process.env.GH_TOKEN), month: { n: +(m.n || 0), tok: +(m.tok || 0), by } };
+  return { ok: true, via: c.via, model: c.model, weekMax: c.weekMax, info: { okAt: i.okAt || 0, model: i.model || "", seen: i.seen || 0, repo: i.repo || "", priv: i.priv, use: i.use || null, lim: i.lim && i.lim.until > now() ? i.lim : null, err: i.err || null, token: i.token }, alive: W.length, running: W.reduce((a, w) => a + (w.run || []).length, 0), wait: +(await redisCmd(rc, ["LLEN", "sm:wq"]).catch(() => 0)) || 0, gh: !!(process.env.GH_TOKEN), month: { n: +(m.n || 0), tok: +(m.tok || 0), by } };
 }
 
 /* ---------- op=rds : 실행기가 쓰는 저장소 통로 (Upstash REST와 같은 모양) ---------- */

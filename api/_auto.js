@@ -12,7 +12,7 @@ import { spendGet } from "./_spend.js";
 import { subStatus, cfgDirty } from "./_sub.js";
 const DAY = /^\d{4}-\d{2}-\d{2}$/, SLOT = /^(morning|coin|close|manual)$/;
 const kstDay = (o) => new Date(Date.now() + 9 * 3600e3 - (o || 0) * 86400e3).toISOString().slice(0, 10);
-export const AUTO_DEF = { on: true, morning: true, coin: true, close: true, world: true, daily: true, report: 2, copy: 3, follow: true, guru: true, monthMax: 90, via: "sub", brain: "balance", weekMax: 85 };
+export const AUTO_DEF = { on: true, morning: true, coin: true, close: true, world: true, daily: true, report: 2, copy: 3, follow: true, guru: true, monthMax: 90, via: "sub", model: "opus56", weekMax: 85 };
 async function cfgGet(rc) { try { const t = await redisCmd(rc, ["GET", "sm:auto:cfg"]); return Object.assign({}, AUTO_DEF, t ? JSON.parse(t) : {}); } catch (e) { return Object.assign({}, AUTO_DEF); } }
 async function dayGet(rc, day) { try { const t = await getJsonGzText(rc, "sm:auto:" + day); return t ? JSON.parse(t) : { day, runs: {} }; } catch (e) { return { day, runs: {} }; } }
 export async function autoHandler(req, res, robot) {
@@ -26,7 +26,7 @@ export async function autoHandler(req, res, robot) {
     if (b.cfg && typeof b.cfg === "object") {
       const c = await cfgGet(rc); ["on", "morning", "coin", "close", "world", "daily", "follow", "guru"].forEach((k) => { if (b.cfg[k] != null) c[k] = !!b.cfg[k]; });
       if (b.cfg.report != null) c.report = Math.max(0, Math.min(5, +b.cfg.report || 0)); if (b.cfg.copy != null) c.copy = Math.max(0, Math.min(10, +b.cfg.copy || 0)); if (b.cfg.monthMax != null) c.monthMax = Math.max(0, Math.min(1000, +b.cfg.monthMax || 0));
-      if (b.cfg.via != null) c.via = b.cfg.via === "api" ? "api" : "sub"; if (/^(best|balance|save)$/.test(b.cfg.brain || "")) c.brain = b.cfg.brain; if (b.cfg.weekMax != null) c.weekMax = Math.max(10, Math.min(100, +b.cfg.weekMax || 85));
+      if (b.cfg.via != null) c.via = b.cfg.via === "api" ? "api" : "sub"; if (/^(opus56|mix|save)$/.test(b.cfg.model || "")) c.model = b.cfg.model; if (b.cfg.weekMax != null) c.weekMax = Math.max(10, Math.min(100, +b.cfg.weekMax || 85));
       cfgDirty(); await redisCmd(rc, ["SET", "sm:auto:cfg", JSON.stringify(c)]); return res.status(200).json({ ok: true, cfg: c });
     }
     if (b.log) {
