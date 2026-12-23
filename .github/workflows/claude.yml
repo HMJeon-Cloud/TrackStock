@@ -22,7 +22,7 @@ jobs:
         with:
           node-version: 22
       - name: Claude Code 준비
-        run: npm install -g --no-audit --no-fund @anthropic-ai/claude-code@stable
+        run: npm install -g --no-audit --no-fund "@anthropic-ai/claude-code@^2.1.354"   # Opus 5.6은 2.1.354 이상에서만 됩니다
       - name: 작업 처리
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
