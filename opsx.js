@@ -27,8 +27,9 @@ function oxHd(id, title, sub, right) { return '<header class="oxPh"><h3 id="oxh-
 
 /* ---------- 상태 모으기 ---------- */
 function oxMk() { return typeof smMk === "function" ? smMk() : "all"; }
-function oxPostLoad() { try { var j = JSON.parse(localStorage.getItem("sm.ox.post") || "null"); return j && j.d === oxDay() ? j.f || {} : {}; } catch (e) { return {}; } }
-function oxPostSet(ctx, on) { var f = oxPostLoad(); if (on) f[ctx] = Date.now(); else delete f[ctx]; try { localStorage.setItem("sm.ox.post", JSON.stringify({ d: oxDay(), f: f })); } catch (e) {} return f; }
+function oxPostDay() { return typeof atDay === "function" ? atDay() : oxDay(); }
+function oxPostLoad() { try { var j = JSON.parse(localStorage.getItem("sm.ox.post") || "null"); return j && j.d === oxPostDay() ? j.f || {} : {}; } catch (e) { return {}; } }
+function oxPostSet(ctx, on) { var f = oxPostLoad(); if (on) f[ctx] = Date.now(); else delete f[ctx]; try { localStorage.setItem("sm.ox.post", JSON.stringify({ d: oxPostDay(), f: f })); } catch (e) {} return f; }
 function oxPlan(mk) {
   var P = typeof smPlanFor === "function" ? smPlanFor(mk) : null, plan = P ? P.data : null, picks = [];
   if (plan && typeof mkAiList === "function" && typeof mkTopicsScored === "function") { try { picks = mkAiList(mkTopicsScored()); } catch (e) { picks = []; } }

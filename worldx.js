@@ -7,7 +7,7 @@ var WD = { d: null, day: "", busy: false, err: "", days: null, tried: false };
 var WD_SYMS = [["^KS11", "코스피"], ["^KQ11", "코스닥"], ["^GSPC", "S&P500"], ["^IXIC", "나스닥"], ["^DJI", "다우"], ["^N225", "일본 닛케이"], ["^HSI", "홍콩 항셍"], ["^VIX", "공포지수 VIX"], ["KRW=X", "달러/원"], ["JPYKRW=X", "엔/원"], ["DX-Y.NYB", "달러지수"], ["TLT", "미국 장기채 ETF"], ["GLD", "금 ETF"], ["USO", "원유 ETF"], ["BTC-USD", "비트코인"], ["ETH-USD", "이더리움"], ["005930.KS", "삼성전자"], ["000660.KS", "SK하이닉스"], ["NVDA", "엔비디아"]];
 var WD_NEWS = [["market", "main", "국내 증시"], ["market", "world", "미국 증시"], ["market", "fx", "환율"], ["market", "rate", "금리"], ["market", "coin", "코인"], ["stock", "국제유가 OPEC", "유가"], ["stock", "중국 경기 부양책", "중국"], ["stock", "관세 협상 미국", "관세"], ["stock", "반도체 업황 HBM", "반도체"], ["stock", "일본은행 엔화", "일본"], ["stock", "유럽중앙은행 ECB", "유럽"], ["stock", "외국인 순매수 코스피", "수급"], ["stock", "지정학 리스크 증시", "지정학"]];
 function wdE(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
-function wdDay() { return typeof smKstDay === "function" ? smKstDay() : new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); }
+function wdDay() { return new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10); }   // v18.02 하루는 한국 오전 6시에 바뀐다(autox.js atDay와 같음)
 function wdUrl(u) { return /^https?:\/\//.test(String(u || "")) ? String(u) : ""; }
 function wdNews() {
   return Promise.all(WD_NEWS.map(function (n) {
@@ -64,7 +64,7 @@ function wdLoad(day) {
 }
 /* 오늘 것이 없으면 최근 7일 안의 마지막 정리를 찾는다 */
 function wdLatest() {
-  var i = 0, next = function () { if (i > 7) return Promise.resolve(null); var d = new Date(Date.now() + 9 * 3600e3 - i * 86400e3).toISOString().slice(0, 10); i++; return wdLoad(d).then(function (v) { return v || next(); }); };
+  var i = 0, next = function () { if (i > 7) return Promise.resolve(null); var d = new Date(Date.now() + 3 * 3600e3 - i * 86400e3).toISOString().slice(0, 10); i++; return wdLoad(d).then(function (v) { return v || next(); }); };
   return next();
 }
 /* ---------- 화면 ---------- */

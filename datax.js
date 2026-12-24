@@ -24,13 +24,13 @@ function dxOff(mk, d) {
    국내: 수집일 전날까지의 마지막 장 · 미국: 수집일 전날(현지 날짜)까지의 마지막 장(한국 새벽에 마감) */
 function dxExpected(mk) {
   var now = new Date(Date.now() + 9 * 3600e3), mins = now.getUTCHours() * 60 + now.getUTCMinutes(), today = now.toISOString().slice(0, 10);
-  var cronDay = mins >= 7 * 60 + 30 ? today : dxAdd(today, -1), d = dxAdd(cronDay, -1), guard = 0;
+  var cronDay = mins >= 8 * 60 + 5 ? today : dxAdd(today, -1), d = dxAdd(cronDay, -1), guard = 0;
   while (dxOff(mk, d) && guard++ < 12) d = dxAdd(d, -1);
   return d;
 }
 function dxAgo(ms) { if (!ms) return ""; var h = (Date.now() - ms) / 3600e3; return h < 1 ? Math.max(1, Math.round(h * 60)) + "분 전" : h < 48 ? Math.round(h) + "시간 전" : Math.round(h / 24) + "일 전"; }
 function dxBadge(lv, t) { return '<span class="dhBadge ' + (lv === "ok" ? "ok" : lv === "bad" ? "bad" : lv === "warn" ? "warn" : "") + '">' + (lv === "ok" ? "✓ " : lv === "bad" ? "✗ " : lv === "warn" ? "⚠️ " : "") + dxEsc(t) + '</span>'; }
-function dxNextCron() { var now = new Date(Date.now() + 9 * 3600e3), h = now.getUTCHours() + now.getUTCMinutes() / 60; return h < 7 ? "오늘 07:00" : h < 9 ? "오늘 09:00" : "내일 07:00"; }
+function dxNextCron() { var now = new Date(Date.now() + 9 * 3600e3), h = now.getUTCHours() + now.getUTCMinutes() / 60; return h < 7 ? "오늘 07시대" : h < 9 ? "오늘 09시대" : h < 18 ? "오늘 18시대(국내)" : "내일 07시대"; }
 
 /* ---------- ① 한눈에 보는 상태표 ---------- */
 function dxRows(Ms, recent) {
@@ -38,9 +38,9 @@ function dxRows(Ms, recent) {
   var genMs = recent && recent.generated ? Date.parse(recent.generated) : 0, nextC = dxNextCron();
   (Ms || []).forEach(function (M) {
     var lv = M.err ? "bad" : M.level === "ok" ? "ok" : "warn", why = M.err ? "계산 실패" : M.late ? dxMD(M.exp) + " 장이 없음" : M.stale && M.stale.length ? "늦은 종목 " + M.stale.length + "개" : M.coinLate ? "어제 마감분 없음" : M.spike && M.spike.length ? "급변 의심 " + M.spike.length + "개" : M.mk !== "coin" && M.off ? "전체 시장 숫자 숨김" : "정상";
-    rows.push({ g: "시세", n: NM[M.mk] + " 시세 (대표 목록 " + (M.count || "-") + "개)", cyc: "매일 07:00 · 09:00 자동", last: (M.date ? dxMD(M.date) + (M.mk === "coin" ? " 9시 마감" : " 종가") : "-") + (genMs ? '<small>수집 ' + dxAgo(genMs) + '</small>' : ''), lv: lv, why: why, next: nextC, fix: lv === "ok" ? "" : M.mk !== "coin" && M.off && !M.late && !(M.stale && M.stale.length) ? "uni-" + M.mk : "snap" });
+    rows.push({ g: "시세", n: NM[M.mk] + " 시세 (대표 목록 " + (M.count || "-") + "개)", cyc: M.mk === "kr" ? "매일 07시대 · 09시대 · 18시대 자동" : "매일 07시대 · 09시대 자동", last: (M.date ? dxMD(M.date) + (M.mk === "coin" ? " 9시 마감" : " 종가") : "-") + (genMs ? '<small>수집 ' + dxAgo(genMs) + '</small>' : ''), lv: lv, why: why, next: nextC, fix: lv === "ok" ? "" : M.mk !== "coin" && M.off && !M.late && !(M.stale && M.stale.length) ? "uni-" + M.mk : "snap" });
     if (M.mk !== "coin") { var U = M.uni, ex = typeof dxExpected === "function" ? dxExpected(M.mk) : "", ud = U && (U.asOfD || ""), ulv = !U ? "warn" : U.ver !== 2 || (ex && ud && ud < ex) || (U.lagN || 0) > U.n * 0.2 ? "warn" : "ok";
-      rows.push({ g: "시세", n: M.mk === "us" ? "미국 전체 시장 요약 (S&P 500)" : "국내 전체 시장 요약 (코스피 시총상위 200)", cyc: M.mk === "us" ? "매일 07:00 + 09:00 자동" : "매일 07:00 자동", last: U ? dxMD(ud) + '<small>' + U.n + '종목' + (U.generated ? ' · 수집 ' + dxAgo(Date.parse(U.generated)) : '') + '</small>' : "-", lv: ulv, why: !U ? "못 불러옴" : U.ver !== 2 ? "옛 방식" : ex && ud && ud < ex ? dxMD(ex) + " 장이 없음" : (U.lagN || 0) > U.n * 0.2 ? "하루 늦은 종목 " + U.lagN + "개" : "정상", next: nextC, fix: ulv === "ok" ? "" : "uni-" + M.mk }); }
+      rows.push({ g: "시세", n: M.mk === "us" ? "미국 전체 시장 요약 (S&P 500)" : "국내 전체 시장 요약 (코스피 시총상위 200)", cyc: M.mk === "us" ? "매일 07시대 + 09시대 자동" : "매일 07시대 · 18시대 자동", last: U ? dxMD(ud) + '<small>' + U.n + '종목' + (U.generated ? ' · 수집 ' + dxAgo(Date.parse(U.generated)) : '') + '</small>' : "-", lv: ulv, why: !U ? "못 불러옴" : U.ver !== 2 ? "옛 방식" : ex && ud && ud < ex ? dxMD(ex) + " 장이 없음" : (U.lagN || 0) > U.n * 0.2 ? "하루 늦은 종목 " + U.lagN + "개" : "정상", next: nextC, fix: ulv === "ok" ? "" : "uni-" + M.mk }); }
   });
   var hs = C.symbols || 0, wh = C.withHistory || 0;
   rows.push({ g: "시세", n: "과거 30년 일봉 파일", cyc: "실행마다 20종목씩 돌아가며 (전 종목 한 바퀴 약 " + (hs ? Math.ceil(hs / 40) : "-") + "일)", last: wh + " / " + hs + "종목 보유" + (lr.historyUpdated != null ? '<small>지난 실행 ' + lr.historyUpdated + '종목 갱신</small>' : ''), lv: hs && wh >= hs ? "ok" : hs && wh >= hs * 0.95 ? "ok" : "warn", why: hs && wh < hs * 0.95 ? "없는 종목 " + (hs - wh) + "개" : lr.historyFailed ? "지난 실행 실패 " + lr.historyFailed + "개" : "정상", next: nextC, fix: hs && wh < hs * 0.95 ? "snap" : "" });
@@ -49,7 +49,7 @@ function dxRows(Ms, recent) {
   Object.keys(need).forEach(function (k) { var s = ser[k], a = s && (Array.isArray(s) ? s : s.d || s.rows), r = a && a.length ? String(a[a.length - 1][0]) : "", d = r.length >= 8 ? r.slice(0, 4) + "-" + r.slice(4, 6) + "-" + r.slice(6, 8) : ""; mTxt.push(need[k][0] + " " + (d ? dxMD(d) : "없음")); if (!d || dxDiff(today, d) > need[k][1]) mBad.push(need[k][0]); });
   ["bok", "fed"].forEach(function (k) { var s = ser[k], a = s && (Array.isArray(s) ? s : s.d || s.rows); if (!a || !a.length) mBad.push(k === "bok" ? "한국 기준금리" : "미 기준금리"); });
   var mErr = M && M.log && M.log.errors && M.log.errors.length ? M.log.errors[0] : "";
-  rows.push({ g: "경제 지표", n: "환율 · 금리 · M2", cyc: "매일 07:00 자동 (지표마다 하루 한 번)", last: (M && M.updated ? '수집 ' + dxAgo(Date.parse(M.updated)) : "-") + '<small>' + mTxt.join(" · ") + '</small>', lv: !M ? "warn" : mBad.length || mErr ? "warn" : "ok", why: !M ? "못 불러옴" : mBad.length ? "오래됨: " + mBad.join(", ") : mErr ? "오류: " + String(mErr).slice(0, 60) : "정상", next: nextC, fix: !M || mBad.length || mErr ? "macro" : "" });
+  rows.push({ g: "경제 지표", n: "환율 · 금리 · M2", cyc: "매일 07시대 자동 (지표마다 하루 한 번)", last: (M && M.updated ? '수집 ' + dxAgo(Date.parse(M.updated)) : "-") + '<small>' + mTxt.join(" · ") + '</small>', lv: !M ? "warn" : mBad.length || mErr ? "warn" : "ok", why: !M ? "못 불러옴" : mBad.length ? "오래됨: " + mBad.join(", ") : mErr ? "오류: " + String(mErr).slice(0, 60) : "정상", next: nextC, fix: !M || mBad.length || mErr ? "macro" : "" });
   var ext = function (g, n, doc, cyc, maxH, fix, extra) { var u = doc && (doc.updated || doc.generated || doc.at), h = u ? (Date.now() - Date.parse(u)) / 3600e3 : null, er = doc && doc.log && doc.log.errors && doc.log.errors.length ? doc.log.errors[0] : ""; rows.push({ g: g, n: n, cyc: cyc, last: (u ? dxAgo(Date.parse(u)) : "-") + (extra ? '<small>' + extra + '</small>' : ''), lv: !doc ? "warn" : h > maxH || er ? "warn" : "ok", why: !doc ? "없음" : h > maxH ? Math.round(h / 24) + "일째 그대로" : er ? "오류: " + String(er).slice(0, 60) : "정상", next: nextC, fix: !doc || h > maxH || er ? fix : "" }); };
   ext("공시 · 기관", "국내 공시 (지분 · 자사주)", E.disc, "매일 자동 (수집 끝 남는 시간)", 54, "dart", E.disc && E.disc.n != null ? E.disc.n + "건" : "");
   ext("공시 · 기관", "공모주 일정 · 수익률", E.ipo, "매일 자동 (수집 끝 남는 시간)", 54, "ipo", "");
@@ -57,7 +57,7 @@ function dxRows(Ms, recent) {
   rows.push({ g: "공시 · 기관", n: "구루 13F (분기 보고)", cyc: "분기마다 (2 · 5 · 8 · 11월 중순 공개)" + (G && G.via === "github" ? " · 매주 화요일 08:13 자동 확인" : ""), last: G && G.updated ? dxAgo(Date.parse(G.updated)) + (G.via ? '<small>경로: ' + dxEsc(G.via) + '</small>' : '') : "-", lv: !G ? "warn" : gu > 110 ? "warn" : "ok", why: !G ? "없음" : gu > 110 ? Math.round(gu) + "일째 그대로 — 새 분기분 확인 필요" : "정상", next: dxNext13F(), fix: !G || gu > 110 ? "sec" : "" });
   /* 국내 마감 자료(네이버 순위 · 수급) */
   var KD = typeof KRX !== "undefined" ? (KRX.data || (typeof krxCached === "function" ? krxCached() : null)) : null, kw = KD && typeof krxWhy === "function" ? krxWhy(KD) : "";
-  rows.push({ g: "네이버", n: "국내 급등락 · 외국인/기관 수급", cyc: "아침 · 평일 18:07 자동, 화면을 열 때도", last: KD ? dxAgo(KD.at) + (KD.tradeDay ? '<small>' + dxMD(KD.tradeDay) + ' 장' + (KD.live ? ' · 장중' : '') + '</small>' : '') : "오늘 안 받음", lv: !KD ? "" : kw || (KD.miss && KD.miss.length) ? "warn" : "ok", why: !KD ? "작업실 \'데이터 현황\'에서 받기" : kw ? kw : KD.miss && KD.miss.length ? "못 읽은 칸 " + KD.miss.length + "개: " + KD.miss.slice(0, 2).join(" / ") : "정상", next: "필요할 때", fix: "kr" });
+  rows.push({ g: "네이버", n: "국내 급등락 · 외국인/기관 수급", cyc: "아침 · 평일 18시대 자동, 화면을 열 때도", last: KD ? dxAgo(KD.at) + (KD.tradeDay ? '<small>' + dxMD(KD.tradeDay) + ' 장' + (KD.live ? ' · 장중' : '') + '</small>' : '') : "오늘 안 받음", lv: !KD ? "" : kw || (KD.miss && KD.miss.length) ? "warn" : "ok", why: !KD ? "작업실 \'데이터 현황\'에서 받기" : kw ? kw : KD.miss && KD.miss.length ? "못 읽은 칸 " + KD.miss.length + "개: " + KD.miss.slice(0, 2).join(" / ") : "정상", next: "필요할 때", fix: "kr" });
   rows.push({ g: "네이버", n: "뉴스 검색", cyc: "화면을 열 때 실시간 (30분 보관)", last: "실시간", lv: K.naverHub ? "ok" : K.naverDev ? "warn" : "bad", why: K.naverHub ? "HUB 키 사용 중" : K.naverDev ? "구 키 사용 중 — HUB 키로 교체 필요" : "키 없음", next: "-", fix: "" });
   rows.push({ g: "네이버", n: "종목 지표 · 재무 · 목표주가", cyc: "종목을 열 때 실시간 (30분 보관)", last: "실시간", lv: "", why: "키 없이 공개 화면에서 읽음 — 네이버가 주소를 바꾸면 빈칸이 됨", next: "-", fix: "" });
   /* 예전에는 손으로 넣던 것 — 지금은 자동 작업이 채운다 */
@@ -66,7 +66,7 @@ function dxRows(Ms, recent) {
   rows.push({ g: "자동 작업", n: "경제 일정", cyc: "일주일마다 자동 (휴장 · FOMC · 금통위는 한 달마다 1년 치)", last: CA ? dxAgo(CA) + '<small>60일 안 ' + cn + '건</small>' : '<small>60일 안 ' + cn + '건</small>', lv: CA && Date.now() - CA < 9 * 86400e3 ? "ok" : cn >= 6 ? "" : "warn", why: CA ? (Date.now() - CA < 9 * 86400e3 ? "정상" : "지난 확인이 9일 넘음") : "첫 자동 확인을 기다리는 중", next: "아침 자동 작업", fix: "" });
   var dl = null; try { dl = JSON.parse(localStorage.getItem("sm.dailyManual:" + today) || "null"); } catch (e) {}
   var BA = typeof opsBrAi === "function" ? opsBrAi() : null;
-  rows.push({ g: "자동 작업", n: "오늘 브리핑과 편성", cyc: "매일 07:13 자동", last: BA ? dxAgo(BA.at) : dl && dl.out ? "직접 적용함" : "오늘 아직", lv: BA || (dl && dl.out) ? "ok" : "", why: BA || (dl && dl.out) ? "정상" : "아침 자동 작업이 채워요", next: "내일 07:13", fix: "" });
+  rows.push({ g: "자동 작업", n: "오늘 브리핑과 편성", cyc: "매일 아침 자동", last: BA ? dxAgo(BA.at) : dl && dl.out ? "직접 적용함" : "오늘 아직", lv: BA || (dl && dl.out) ? "ok" : "", why: BA || (dl && dl.out) ? "정상" : "아침 자동 작업이 채워요", next: "내일 07:13", fix: "" });
   return rows;
 }
 function dxNext13F() { var t = dxToday(), y = +t.slice(0, 4), c = [y + "-02-14", y + "-05-15", y + "-08-14", y + "-11-14", (y + 1) + "-02-14"]; for (var i = 0; i < c.length; i++) if (c[i] >= t) return dxMD(c[i]) + " 무렵"; return "-"; }
@@ -86,11 +86,11 @@ function dxTopHtml(Ms, recent) {
 
 /* ---------- ② 일정 · ③ 이력 · ④ 키 ---------- */
 var DX_SCHED = [
-  ["매일 07:00", "자동", "대표 목록 시세(최근 400일) → 늦은 종목 메우기 → 환율·금리·공시·공모주 → 과거 일봉 파일 → 국내 · 미국 전체 요약", "작업실 첫 문장이 '정상'이면 볼 것 없음"],
-  ["매일 07:13", "자동", "종가 대조 → 시장·세계 정리 → 브리핑 → 리포트 → 카드와 글 → 순위 스캔 → 종목 분석 → 구루 → 실적. 늦으면 07:52에 한 번 더", "오늘 결과에서 읽고 올리기"],
-  ["매일 09:00 · 09:17", "자동", "코인 마감 시세와 나머지 시세 → 코인 카드", "-"],
-  ["평일 18:07", "자동", "국내 마감 시세 · 급등락 · 수급 → 저녁판 정리 → 마감 카드. 늦으면 18:49에 한 번 더", "-"],
-  ["매주 화요일 08:13", "자동", "구루 13F 확인 (새 보고서가 없으면 그대로)", "-"],
+  ["매일 07시대", "자동", "대표 목록 시세(최근 400일) → 늦은 종목 메우기 → 환율·금리·공시·공모주 → 과거 일봉 파일 → 국내 · 미국 전체 요약", "작업실 첫 문장이 '정상'이면 볼 것 없음"],
+  ["그 뒤 바로", "자동", "종가 대조 → 시장·세계 정리 → 브리핑 → 리포트 → 카드와 글 → 순위 스캔 → 종목 분석 → 구루 → 실적. 빠지면 한 시간마다 다시 시작", "오늘 결과에서 읽고 올리기"],
+  ["매일 09시대", "자동", "코인 마감 시세와 나머지 시세 → 코인 카드", "-"],
+  ["평일 18시대", "자동", "국내 마감 시세 · 급등락 · 수급 → 저녁판 정리 → 마감 카드. 빠지면 한 시간마다 다시 시작", "-"],
+  ["매주 화요일 아침", "자동", "구루 13F 확인 (새 보고서가 없으면 그대로)", "-"],
   ["일주일마다", "자동", "본질·변수 점검, 경제 일정 확인. 일요일에는 과거 데이터 점검과 분석 회고, 매크로 분석", "작업실 '사람이 할 일'에 뜬 것만"],
   ["한 달마다", "자동", "앞으로 1년의 FOMC · 금통위 · 국내외 휴장일을 기관 발표와 대조해 고침", "-"],
   ["하루 한 번", "사람", "카드와 글을 읽고 인스타그램 · 스레드에 올리기", "채널 화면"],
@@ -111,7 +111,7 @@ var DX_KEYS = [
   { id: "naverDev", name: "네이버 검색 (구 개발자센터 키)", env: "NAVER_CLIENT_ID / NAVER_CLIENT_SECRET", rule: "구 개발자센터 검색 API는 종료 예정 — 앱에 적어 둔 종료일 2027-06-30 (네이버 공지에서 최종 확인)", def: "2027-06-30", how: "네이버 클라우드 콘솔 → API HUB 이용 신청 → Application 등록 → 새 Client ID/Secret을 NAVER_HUB_KEY_ID / NAVER_HUB_KEY 로 넣고 Redeploy. 구 키는 새 주소에서 쓸 수 없어요.", url: "https://guide.ncloud-docs.com/docs/apihub-migration", optional: true },
   { id: "naverHub", name: "네이버 검색 (API HUB 키)", env: "NAVER_HUB_KEY_ID / NAVER_HUB_KEY", rule: "키 자체의 만료일은 안내돼 있지 않음 — 이용 요금 · 한도는 콘솔에서 확인", how: "네이버 클라우드 콘솔 → API HUB → Application → 인증 정보. 뉴스가 갑자기 비면 여기부터 확인.", url: "https://guide.ncloud-docs.com/docs/apihub-overview" },
   { id: "claude", name: "내 Claude 구독 토큰", env: "CLAUDE_CODE_OAUTH_TOKEN (GitHub 비밀값)", rule: "만든 날부터 1년. 끝나면 AI 작업이 모두 멈춰요 — 만든 날 + 1년을 아래에 적어 두세요", how: "PC에서 claude setup-token 실행 → 나온 값을 GitHub 저장소 Settings › Secrets and variables › Actions의 CLAUDE_CODE_OAUTH_TOKEN에 바꿔 넣기. 자세한 순서는 만들기 › 오늘 결과 › 내 Claude 연결.", url: "https://code.claude.com/docs/en/authentication" },
-  { id: "gh", name: "GitHub 실행 토큰", env: "GH_TOKEN", rule: "만들 때 정한 만료일까지. 끝나면 앱 버튼으로 바로 돌리기만 안 되고, 매일 자동 작업은 계속돼요", how: "github.com → Settings › Developer settings › Fine-grained tokens → 이 저장소만 · Actions Read and write → Vercel 환경변수 GH_TOKEN 교체 → Redeploy.", url: "https://github.com/settings/personal-access-tokens", optional: true },
+  { id: "gh", name: "GitHub 실행 토큰", env: "GH_TOKEN", rule: "만들 때 정한 만료일까지. 끝나면 매일 자동 작업이 제시간에 시작하지 못해요 — 만료일을 아래에 적어 두세요", how: "github.com → Settings › Developer settings › Fine-grained tokens → 이 저장소만 · Actions Read and write → Vercel 환경변수 GH_TOKEN 교체 → Redeploy.", url: "https://github.com/settings/personal-access-tokens" },
   { id: "dart", name: "DART 공시", env: "DART_API_KEY", rule: "만료일이 따로 안내되지 않는 인증키(하루 요청 한도 있음) — 상태는 opendart 마이페이지에서 확인", how: "opendart.fss.or.kr → 인증키 신청/관리. 공시 줄에 'DART_0xx' 오류가 보이면 키 상태 확인.", url: "https://opendart.fss.or.kr" },
   { id: "ecos", name: "한국은행 ECOS", env: "ECOS_API_KEY", rule: "만료일이 따로 안내되지 않는 인증키 — 상태는 ECOS 마이페이지에서 확인", how: "ecos.bok.or.kr → Open API → 인증키 관리. 환율 날짜가 며칠째 그대로면 확인.", url: "https://ecos.bok.or.kr/api/" },
   { id: "fred", name: "미국 FRED", env: "FRED_API_KEY", rule: "만료일이 따로 안내되지 않는 키. 없으면 공개 CSV로 받지만 막히는 날이 있어 등록 권장", how: "fred.stlouisfed.org → My Account → API Keys.", url: "https://fred.stlouisfed.org/docs/api/api_key.html", optional: true },

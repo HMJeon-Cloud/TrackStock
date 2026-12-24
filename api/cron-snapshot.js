@@ -1,4 +1,4 @@
-// /api/cron-snapshot — 매일 아침 자동 실행 (vercel.json: 한국시간 07:30·08:30)
+// /api/cron-snapshot — 매일 자동 실행 (vercel.json: 한국 07시대 · 09시대 전체, 18시대 국내, 그 밖의 시각은 빠진 것이 없는지 살피기)
 //
 // 저장소는 Upstash Redis 하나만 쓴다 (v5.5부터 Vercel Blob 제거).
 //   Blob은 무료 쓰기 한도가 월 2,000회뿐이라 한 번 넘기면 저장소 전체가 정지됐다.
@@ -15,6 +15,7 @@ import { reqIsOwner } from "./_owner.js";
 import { redisConf, redisCmd, setJsonGz, getJsonGzText, KEY, kst } from "./_redis.js";
 import { collectUniverse } from "./_universe.js";   // v12.9 S&P 500 · 코스피 200 요약
 import { collectAll } from "./_disc.js";
+import { tickNow } from "./_auto.js";   // v18.02 수집이 끝나면 매일 자동 작업에 시작 신호를 보낸다
 
 const UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36";
@@ -260,7 +261,21 @@ async function runAudit(redis, res) {
     guide: "serious = 바로 확인할 종목. jump(유지된 급변)는 실제 사건(실적·상장폐지·액면분할 미반영)일 수 있어 차트로 확인. split-ok는 정상. 고치려면 해당 종목의 과거 파일을 다시 받으세요(같은 주소에 &force=1)." });
 }
 
+/* v18.02 Vercel 크론은 하루 한 번짜리를 시각대마다 하나씩 둔다(무료 요금제: 정한 '시각대 안' 어느 때에 돈다).
+   07시대 · 09시대 = 전체 수집, 18시대 = 국내 종가 수집, 나머지 = 살피기만. 앞 시각의 수집이 빠졌으면 살피는 시각에 대신 받는다.
+   어느 시각이든 마지막에 tickNow()가 '돌아야 하는데 안 돈 자동 작업'을 찾아 GitHub에 시작 신호를 보낸다 — GitHub 예약은 몇 시간씩 늦어 믿을 수 없다(api/_tick.js) */
+const CRON_ALL = [22, 0], CRON_KR = [9], CRON_BACK = { 23: [22, "all"], 1: [0, "all"], 10: [9, "kr"] };   // UTC 시
 export default async function handler(req, res) {
+  if (!/vercel-cron/i.test(String(req.headers["user-agent"] || ""))) return collect(req, res);
+  if (process.env.CRON_SECRET && String(req.headers.authorization || "") !== "Bearer " + process.env.CRON_SECRET) return res.status(401).json({ error: "unauthorized" });
+  const h = new Date().getUTCHours(), rc = redisConf(); let mode = CRON_ALL.includes(h) ? "all" : CRON_KR.includes(h) ? "kr" : "", why = "";
+  if (!mode && CRON_BACK[h] && rc) { try { const l = JSON.parse((await redisCmd(rc, ["GET", "sm:cronlog"])) || "null"), from = new Date(); from.setUTCHours(CRON_BACK[h][0], 0, 0, 0); if (from > new Date()) from.setUTCDate(from.getUTCDate() - 1); if (!l || !(Date.parse(l.at) >= from.getTime())) { mode = CRON_BACK[h][1]; why = "앞 시각 수집이 빠져 대신 받음"; } } catch (e) {} }
+  const out = { code: 200, body: { ok: true, mode: mode || "watch", why } };
+  if (mode) { const cap = { setHeader() { return cap; }, status(c) { out.code = c; return cap; }, json(b) { out.body = Object.assign({ mode, why }, b); return cap; } }; try { await collect({ headers: req.headers, method: req.method, query: mode === "kr" ? { universe: "kr", disc: "0" } : {} }, cap); } catch (e) { out.code = 500; out.body = { error: String(e.message).slice(0, 200) }; } }
+  try { out.body.tick = rc ? await tickNow(rc, "cron") : { error: "NO_REDIS" }; } catch (e) { out.body.tick = { error: String(e.message).slice(0, 160) }; }
+  res.setHeader("Cache-Control", "no-store"); return res.status(out.code).json(out.body);
+}
+async function collect(req, res) {
   const started = Date.now();
   yahooStats.ok = 0; yahooStats.http = {}; yahooStats.timeout = 0; yahooStats.error = 0;   // v12.91 실행마다 0부터 — 전엔 서버가 살아 있는 동안 앞 실행 횟수가 계속 더해졌음
   const uniOnly = (req.query.universe === "us" || req.query.universe === "kr") && req.query.only === "1";   // v12.9 유니버스만 지금 받기 — 운영자 토큰으로도 가능

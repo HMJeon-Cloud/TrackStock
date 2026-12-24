@@ -1,4 +1,4 @@
-// 매일 자동 작업 로봇 (v18.00) — GitHub Actions에서 돈다. 사람이 앱에서 누르던 순서를 그대로 대신 누른다.
+// 매일 자동 작업 로봇 (v18.02) — GitHub Actions에서 돈다. 사람이 앱에서 누르던 순서를 그대로 대신 누른다.
 //   ① 서버에 시세 수집을 시킨다(필요할 때만)  ② 크롬으로 앱을 열고 atRun(slot)을 부른다(autox.js)  ③ 끝날 때까지 지켜보며 기록을 남긴다
 //   AI 작업은 이 로봇이 함께 켜는 실행기(claude-sub.mjs)가 내 Claude 구독으로 처리한다.
 //   필요한 비밀값: CRON_SECRET (이미 등록된 것 그대로) · CLAUDE_CODE_OAUTH_TOKEN (구독 토큰). 로봇이 앱에 들어갈 때 쓰는 운영자 토큰은 서버가 그 자리에서 내주고, 기록에는 가려서 남지 않는다.
@@ -8,8 +8,8 @@ import { pathToFileURL } from "node:url";
 import { readFileSync, appendFileSync } from "node:fs"; import { createHash } from "node:crypto";
 const SITE = (process.env.SITE_URL || "https://track-stock-tau.vercel.app").replace(/\/$/, ""), SECRET = process.env.CRON_SECRET || "", FORCE = /^(1|true)$/.test(process.env.FORCE || "");
 const kst = () => new Date(Date.now() + 9 * 3600e3), say = (t) => console.log(kst().toISOString().slice(11, 19) + "  " + t), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-/* 예약 실행은 늦게 시작할 수 있어 '지금 시각'이 아니라 어떤 예약이 불렀는지로 정한다 */
-const SLOT = (() => { const s = process.env.SLOT || ""; if (/^(morning|coin|close)$/.test(s)) return s; const c = process.env.CRON || "", h = kst().getUTCHours(); return /^(13|52) 22/.test(c) ? "morning" : /^17 0/.test(c) ? "coin" : /^(7|49) 9/.test(c) ? "close" : h < 9 ? "morning" : h < 15 ? "coin" : "close"; })();
+/* 무엇을 돌릴지: 시작 신호(Vercel 크론 · 앱 버튼 · 손으로 누른 실행)는 SLOT을 적어 보낸다. GitHub 예약은 몇 시간씩 늦게 오므로 어떤 예약인지는 보지 않고, 서버에 물어 '아직 안 끝난 것'만 돌린다(main의 DUE) */
+let SLOT = (() => { const s = process.env.SLOT || ""; if (/^(morning|coin|close)$/.test(s)) return s; const c = process.env.CRON || "", h = kst().getUTCHours(); return /^(13|52) 22/.test(c) ? "morning" : /^17 0/.test(c) ? "coin" : /^(7|49) 9/.test(c) ? "close" : h < 9 ? "morning" : h < 15 ? "coin" : "close"; })();
 async function call(path, body, ms) {
   const ac = new AbortController(), tm = setTimeout(() => ac.abort(), ms || 60000);
   try { const r = await fetch(SITE + path, { method: body ? "POST" : "GET", signal: ac.signal, headers: Object.assign({ Authorization: "Bearer " + SECRET }, body ? { "Content-Type": "application/json" } : {}), body: body ? JSON.stringify(body) : undefined }); const j = await r.json().catch(() => null); return { s: r.status, j }; }
@@ -21,7 +21,7 @@ async function fail(day, msg) { say("실패: " + msg); try { await auto({ log: {
 async function collect() {
   let last = null; try { const c = await call("/api/config?t=" + Date.now(), null, 30000); last = c.j && c.j.runs && c.j.runs[0]; } catch (e) {}
   const age = last && last.at ? (() => { const m = String(last.at).match(/(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/); return m ? (Date.now() - Date.UTC(+m[1], m[2] - 1, +m[3], +m[4] - 9, +m[5])) / 60000 : 1e9; })() : 1e9;
-  if (SLOT !== "close" && age < (SLOT === "coin" ? 25 : 80)) { say("시세 수집은 " + Math.round(age) + "분 전에 끝나 있어 건너뜀"); return; }
+  if (age < (SLOT === "coin" ? 25 : SLOT === "close" ? 40 : 80)) { say("시세 수집은 " + Math.round(age) + "분 전에 끝나 있어 건너뜀"); return; }
   say("시세 수집 시작 (최대 5분)");
   try { const r = await call("/api/cron-snapshot" + (SLOT === "close" ? "?universe=kr&disc=0" : SLOT === "coin" ? "?universe=0" : ""), null, 310000); say("시세 수집 " + (r.s === 200 ? "끝 — 새로 받은 종목 " + ((r.j && (r.j.recentOk ?? (r.j.log && r.j.log.recentOk))) ?? "?") : "응답 " + r.s)); }
   catch (e) { say("시세 수집 응답이 늦어요(" + e.name + ") — 서버에서 계속 도는 중일 수 있어 1분 기다린 뒤 이어 감"); await sleep(60000); }
@@ -37,12 +37,15 @@ async function main() {
   if (!SECRET) { say("CRON_SECRET 비밀값이 없어요 — 저장소 Settings > Secrets and variables > Actions 를 확인하세요"); process.exit(1); }
   say("시작: " + SLOT + " · " + SITE);
   const F = checkFiles(); if (F && F.old.length) { say("v" + F.v + "과 내용이 다른 파일 " + F.old.length + "개: " + F.old.join(", ")); sum("> [!WARNING]\n> v" + F.v + "과 내용이 다른 파일이 있어요 — 예전 파일이 남아 있을 수 있어요: " + F.old.join(", ") + "\n"); }
-  if (F && F.gone.length) { const m = "저장소에 올라가지 않은 파일이 있어요 — " + F.gone.join(", ") + ". GitHub에 올린 뒤 다시 실행해 주세요"; sum("### 멈춤\n" + m); await fail(new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10), m); return; }
+  if (F && F.gone.length) { const m = "저장소에 올라가지 않은 파일이 있어요 — " + F.gone.join(", ") + ". GitHub에 올린 뒤 다시 실행해 주세요"; sum("### 멈춤\n" + m); await fail(new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10), m); return; }
   let H = null; for (let i = 0; i < 3 && !H; i++) { try { const r = await auto({ hello: 1 }); if (r.j && r.j.ok) H = r.j; else if (r.s === 401) { say("서버가 거절했어요(401) — GitHub의 CRON_SECRET이 Vercel의 값과 다르거나, v17.00이 아직 배포되지 않았어요"); process.exit(1); } else say("인사 응답 " + r.s + " " + ((r.j && r.j.reason) || "")); } catch (e) { say("서버 연결 실패: " + e.message); } if (!H) await sleep(15000); }
   if (!H) { say("서버에 연결하지 못했어요"); process.exit(1); }
   if (H.owner) console.log("::add-mask::" + H.owner);
   if (H.cfg.on === false || H.cfg[SLOT] === false) { say("앱 설정에서 꺼 두어 끝냄"); return; }
-  const prev = H.today && H.today.runs && H.today.runs[SLOT]; if (prev && prev.done && !prev.stop && prev.by === "robot" && !FORCE) { say("오늘 이 시각 작업은 이미 끝났어요"); return; }
+  const DUE = Array.isArray(H.due) ? H.due.map((x) => x.slot) : null;
+  if (DUE && process.env.CRON && !process.env.SLOT && !FORCE) { if (!DUE.length) { say("빠진 작업이 없어요 — 끝냄"); sum("빠진 작업이 없어 바로 끝냈어요"); return; } SLOT = DUE[0]; say("아직 안 끝난 작업: " + DUE.join(", ") + " → " + SLOT + "부터"); }
+  const prev = H.today && H.today.runs && H.today.runs[SLOT]; if (prev && prev.done && !prev.stop && prev.by === "robot" && !FORCE && !(DUE && DUE.includes(SLOT))) { say("오늘 이 시각 작업은 이미 끝났어요"); return; }
+  await auto({ mark: SLOT }).catch(() => {});
   await collect();
   /* 내 Claude 실행기를 같이 켠다 — 앱이 부탁하는 정리 · 글 · 분석을 이 안에서 바로 처리한다 */
   let W = null; { try { const M = await import(pathToFileURL((process.env.APP_ROOT || process.cwd()) + "/scripts/claude-sub.mjs").href); W = await M.startWorker({ site: SITE, secret: SECRET, say, lanes: 3 }); if (W.ok) { const P = await M.ping(W); say(P.ok ? "내 Claude 연결 확인 (" + P.model + ")" : "내 Claude 연결 실패 — " + P.msg + " · AI가 필요 없는 카드는 그대로 만들어요"); if (!P.ok && /TOKEN/.test(P.reason || "")) process.exitCode = 1; } } catch (e) { say("실행기를 켜지 못했어요: " + String(e.message).slice(0, 160)); } }
@@ -68,8 +71,9 @@ async function main() {
       return null;
     };
     const R = await runSlot(SLOT, FORCE); if (!R) return await fail(H.day, "200분 안에 끝나지 않아 멈췄어요");
-    /* 아침 작업이 빠졌거나(예약 누락) AI 단계가 실패했으면(한도 · 연결) 다음 시각에 이어서 채운다 — 이미 끝난 정리는 다시 하지 않는다 */
-    if (SLOT === "coin" && H.cfg.morning !== false) { const m = H.today && H.today.runs && H.today.runs.morning, need = !m || !m.done || !!m.stop || (m.steps || []).some((x) => x.st === "bad" && /^(world|daily|report|copy|core|an|cal)$/.test(x.k)); if (need) { say("아침 작업에 빠진 것이 있어 이어서 채워요"); const M2 = await runSlot("morning", false); if (M2) say("아침 보충 끝 — 카드 " + (M2.decks || []).length + "묶음 · 실패 " + (M2.steps || []).filter((x) => x.st === "bad").length + "단계"); } }
+    /* 앞 시각의 작업이 빠졌거나 AI 단계가 실패했으면(한도 · 연결) 이어서 채운다 — 이미 끝난 정리는 다시 하지 않는다 */
+    const tried = { [SLOT]: 1 }, NM = { morning: "아침", coin: "코인", close: "국내 마감" };
+    for (let k = 0; k < 2; k++) { let due = []; try { const h = await auto({ hello: 1 }); due = ((h.j && h.j.due) || []).map((x) => x.slot); } catch (e) {} const n = due.find((s) => !tried[s]); if (!n) break; tried[n] = 1; say(NM[n] + " 작업에 빠진 것이 있어 이어서 채워요"); const M2 = await runSlot(n, false); if (M2) say(NM[n] + " 보충 끝 — 카드 " + (M2.decks || []).length + "묶음 · 실패 " + (M2.steps || []).filter((x) => x.st === "bad").length + "단계"); }
     if (R.stop) { say("중단: " + R.stop); process.exitCode = 1; }
     const bad = (R.steps || []).filter((x) => x.st === "bad").length, n = (R.decks || []).reduce((a, d) => a + d.n, 0);
     say("끝 — 카드 " + (R.decks || []).length + "묶음 " + n + "장 · 실패 " + bad + "단계" + (R.saved ? "" : " · 마지막 기록 저장 실패"));
@@ -77,4 +81,4 @@ async function main() {
     if (W && W.ok) { await W.stop(40 * 60000); const q = W.SUB.use; if (q && q.five) say("구독 사용량 — 5시간 " + Math.round(q.five.u * 100) + "%" + (q.week ? " · 주간 " + Math.round(q.week.u * 100) + "%" : "")); W = null; }   // 뒤에서 도는 실적 · 구루까지 마친다
   } finally { await browser.close(); if (W && W.ok) await W.stop(0).catch(() => {}); }
 }
-main().then(() => process.exit(process.exitCode || 0)).catch(async (e) => { await fail(new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10), "로봇 오류: " + String(e.message).split("\n")[0].slice(0, 200)); });
+main().then(() => process.exit(process.exitCode || 0)).catch(async (e) => { await fail(new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10), "로봇 오류: " + String(e.message).split("\n")[0].slice(0, 200)); });

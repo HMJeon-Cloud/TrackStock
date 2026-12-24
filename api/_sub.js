@@ -5,7 +5,7 @@
 //   주소(새 함수 없음): /api/channel?op=wk   실행기(Bearer CRON_SECRET) · 앱(운영자 토큰)
 //                      /api/channel?op=rds  실행기 전용 저장소 통로 — 정해 둔 키와 명령만
 //   깨우기: 앱에서 버튼을 눌렀는데 실행기가 없으면 GitHub의 claude.yml을 켠다. Vercel 환경변수 GH_TOKEN(그 저장소의 Actions 쓰기 권한만)이 필요하다.
-//     GH_TOKEN이 없어도 매일 자동 작업은 돈다(로봇이 실행기를 같이 켠다).
+//     v18.02 매일 자동 작업의 시작 신호도 같은 GH_TOKEN을 쓴다(api/_tick.js).
 //   키: sm:wq(대기 목록) · sm:wj:<id>(부탁 내용) · sm:job:<id>(상태 · 결과) · sm:wk:ws(실행기 심장박동) · sm:wk:info(연결 정보) · sm:sub:YYYY-MM(사용 기록)
 import { redisConf, redisCmd, setJsonGz, getJsonGzText } from "./_redis.js";
 
@@ -35,7 +35,7 @@ async function infoPut(rc, o) { const i = Object.assign(await subInfo(rc), o); a
 /* GitHub의 'Claude 실행기' 켜기 */
 export async function wake(rc) {
   const tok = process.env.GH_TOKEN, info = await subInfo(rc), repo = process.env.GH_REPO || info.repo, ref = process.env.GH_REF || info.ref || "main";
-  if (!tok) return { ok: false, need: "GH_TOKEN", msg: "버튼으로 바로 돌리려면 Vercel에 GH_TOKEN 등록이 필요해요. 매일 자동 작업은 그대로 돌아가요 (오늘 결과 > 내 Claude 연결에 순서가 있어요)" };
+  if (!tok) return { ok: false, need: "GH_TOKEN", msg: "바로 시작하려면 Vercel에 GH_TOKEN 등록이 필요해요 (오늘 결과 화면에 순서가 있어요)" };
   if (!repo) return { ok: false, need: "FIRST_RUN", msg: "GitHub에서 'Claude 실행기'를 한 번 직접 실행해 주세요 — 그때 저장소 주소가 자동으로 등록돼요" };
   try { if (await redisCmd(rc, ["GET", "sm:wk:waking"])) return { ok: true, st: "waking" }; } catch (e) {}
   const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 12000);
@@ -60,7 +60,7 @@ export async function enqueue(rc, op, body, o) {
   const w = await wake(rc); if (w.ok) return { ok: true, job: id, pending: true, started: true, task, wk: w.st };
   if (o.must) return { ok: true, job: id, pending: true, started: true, task, wk: "later", msg: w.msg };
   /* v18.00 GH_TOKEN이 없어 지금 켤 수 없으면 버리지 않고 줄에 둔다 — claude.yml이 30분마다 줄을 보고 있으면 가져간다. 실행기를 한 번도 켠 적이 없으면(연결 전) 기다려도 소용없으니 이유를 돌려준다 */
-  if (w.need === "GH_TOKEN" && (await subInfo(rc)).okAt) return { ok: true, job: id, pending: true, started: true, task, wk: "later", msg: "30분 안에 GitHub가 가져가 시작해요" };
+  if (w.need === "GH_TOKEN" && (await subInfo(rc)).okAt) return { ok: true, job: id, pending: true, started: true, task, wk: "later", msg: "GH_TOKEN이 없어 GitHub 예약을 기다려요. 몇 시간 걸릴 수 있어요" };
   await redisCmd(rc, ["LREM", "sm:wq", "0", id]).catch(() => {}); await redisCmd(rc, ["DEL", "sm:wj:" + id]).catch(() => {});
   return { ok: false, reason: "NO_WORKER", need: w.need, msg: w.msg };
 }

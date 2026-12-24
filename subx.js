@@ -43,7 +43,7 @@ function sbPill() {
   if (!el) { el = document.createElement("button"); el.type = "button"; el.id = "sbPill"; el.onclick = function () { el.classList.toggle("min"); }; document.body.appendChild(el); }
   if (!SB.tm) SB.tm = setInterval(sbPill, 1000);
   var L = ks.map(function (k) { return SB.jobs[k]; }).sort(function (a, b) { return (b.st === "run") - (a.st === "run") || a.at - b.at; }), x = L[0], sec = Math.round((Date.now() - x.at) / 1000);
-  var tx = x.st === "run" ? "하는 중" : x.wk === "waking" || x.wk === "woken" ? "GitHub에서 켜는 중 (1분쯤)" : x.wk === "later" ? "30분 안에 시작해요, 화면을 떠나도 괜찮아요" : "차례를 기다리는 중";
+  var tx = x.st === "run" ? "하는 중" : x.wk === "waking" || x.wk === "woken" ? "GitHub에서 켜는 중 (1분쯤)" : x.wk === "later" ? "GitHub가 시작하기를 기다려요. 몇 시간 걸릴 수 있어요" : "차례를 기다리는 중";
   el.setAttribute("aria-label", "Claude 작업 진행 " + sbName(x.t)); el.innerHTML = '<i aria-hidden="true"></i><span><b>' + sbE(sbName(x.t)) + '</b><small>' + tx + " · " + sbDur(sec) + (L.length > 1 ? " · 외 " + (L.length - 1) + "건" : "") + '</small></span>';
 }
 
@@ -64,7 +64,7 @@ function sbCardHtml() {
   if (SB.msg) h += '<p class="sbMsg">' + sbE(SB.msg) + '</p>';
   if (u.five || u.week) h += '<ul class="sbUse">' + bar("5시간 사용량", u.five) + bar("주간 사용량", u.week, S.weekMax) + '</ul><p class="d">claude.ai에서 직접 쓰는 양과 합쳐진 숫자예요(' + sbWhen(u.at) + ' 기준). 주간 ' + S.weekMax + '%를 넘으면 자동 작업이 먼저 쉬어서 내가 쓸 몫을 남겨요.</p>';
   if (L.length) h += '<ul class="sbBy">' + L.map(function (y) { return '<li><span>' + sbE(y[0]) + '</span><b>' + y[1] + '번</b></li>'; }).join("") + '</ul>';
-  if (S && i.okAt && !S.gh) h += '<p class="sbHint">버튼으로 부탁한 일은 30분 안에 시작해요. <b>누르자마자 시작하게 하려면</b> 아래 3번(GH_TOKEN)을 한 번 등록해 주세요.</p>';
+  if (S && i.okAt && !S.gh) h += '<p class="sbHint"><b>GH_TOKEN이 아직 없어요.</b> 없으면 버튼으로 부탁한 일과 매일 자동 작업이 GitHub 예약을 기다리느라 몇 시간씩 늦어요. 아래 3번을 한 번 해 주세요.</p>';
   h += '<details class="sbHow"' + (x.setup || SB.open ? " open" : "") + '><summary>' + (i.okAt && !x.setup ? "연결 방법 다시 보기" : "처음 한 번만 — 연결하는 순서") + '</summary>' + sbHowHtml(S, i) + '</details>';
   return h + '</section>';
 }
@@ -72,7 +72,7 @@ function sbHowHtml(S, i) {
   var repo = i.repo ? "https://github.com/" + i.repo : "", link = function (u, t) { return '<a href="' + u + '" target="_blank" rel="noopener">' + t + '</a>'; }, code = function (t) { return '<span class="sbCode"><code>' + sbE(t) + '</code><button class="wdBtn" data-sbcp="' + sbE(t) + '">복사</button></span>'; }, done = function (b) { return b ? ' <em class="ok">됨</em>' : ""; };
   return '<ol class="sbSteps"><li><b>내 PC에서 구독 토큰 만들기</b>' + done(i.okAt || i.token) + '<p>윈도우는 PowerShell을 열고 두 줄을 차례로 실행해요. 두 번째 줄에서 브라우저가 열리면 Claude에 로그인하고 허용을 누르면, 창에 <b>sk-ant-oat</b>로 시작하는 긴 글자가 나와요. 1년 동안 쓸 수 있어요.</p>' + code("irm https://claude.ai/install.ps1 | iex") + code("claude setup-token") + '<p class="s">맥은 첫 줄 대신 <code>curl -fsSL https://claude.ai/install.sh | bash</code></p></li>' +
     '<li><b>GitHub에 넣기</b>' + done(i.okAt || i.token) + '<p>저장소의 ' + (repo ? link(repo + "/settings/secrets/actions/new", "Settings › Secrets and variables › Actions › New repository secret") : "Settings › Secrets and variables › Actions › New repository secret") + '에서 이름에 아래 글자를, 값에 1번에서 나온 토큰을 넣고 저장해요.</p>' + code("CLAUDE_CODE_OAUTH_TOKEN") + '</li>' +
-    '<li><b>앱 버튼으로 바로 돌리기</b> <small>선택</small>' + done(S && S.gh) + '<p>' + link("https://github.com/settings/personal-access-tokens/new", "GitHub 토큰 만들기") + '에서 이 저장소만 고르고(Only select repositories), 권한은 <b>Actions: Read and write</b> 하나만 줘요. 나온 값을 Vercel › Settings › Environment Variables에 아래 이름으로 넣고 Redeploy 해요. 넣지 않아도 매일 자동 작업은 돌아가요.</p>' + code("GH_TOKEN") + '</li>' +
+    '<li><b>제시간에 시작하게 하기</b>' + done(S && S.gh) + '<p>' + link(typeof atKeyUrl === "function" ? atKeyUrl() : "https://github.com/settings/personal-access-tokens/new", "GitHub 열쇠 만들기") + '에서 Only select repositories로 이 저장소만 고르고, 권한은 <b>Actions: Read and write</b> 하나만 줘요. 나온 값을 Vercel › Settings › Environment Variables에 아래 이름으로 넣고 Redeploy 해요. 매일 자동 작업과 앱 버튼이 이 열쇠로 바로 시작돼요.</p>' + code("GH_TOKEN") + '</li>' +
     '<li><b>확인</b>' + done(i.okAt) + '<p>' + (repo ? link(repo + "/actions/workflows/claude.yml", "GitHub Actions › Claude 실행기") : "GitHub Actions › Claude 실행기") + '에서 [Run workflow]를 한 번 누르면 1~2분 뒤 이 화면이 <b>연결됨</b>으로 바뀌어요.</p></li></ol><p class="d">토큰은 비밀번호와 같아요. 채팅이나 이 화면에 붙여 넣지 말고 GitHub와 Vercel에만 넣어 주세요. 연결을 끊으려면 GitHub에서 그 비밀값을 지우면 돼요.</p>';
 }
 function sbBind(box) {

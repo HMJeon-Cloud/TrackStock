@@ -155,7 +155,7 @@ function opsMacro() {
   if (typeof macSer !== "function") return '<p class="opsEmpty">매크로 데이터가 없어요.</p>';
   var items = [["krw", "원/달러", "원", 0], ["bok", "한국 기준금리", "%", 2], ["fed", "미 기준금리", "%", 2], ["us10y", "미 10년물", "%", 2]].map(function (p) { var S = macSer(p[0]); if (!S || !S.v.length) return null; var n = S.v.length, v = S.v[n - 1], prev = n > 1 ? S.v[n - 2] : null, d = new Date(S.t[n - 1]); var chg = prev != null ? v - prev : null; return '<div class="opsTile"><b>' + (p[3] ? v.toFixed(p[3]) : Math.round(v).toLocaleString("ko-KR")) + '<small>' + p[2] + '</small></b><span>' + p[1] + '</span><small>' + (d.getUTCMonth() + 1) + '/' + d.getUTCDate() + (chg != null && Math.abs(chg) > 1e-9 ? ' · ' + (chg > 0 ? '+' : '') + (p[3] ? chg.toFixed(2) + '%p' : Math.round(chg) + '원') : chg != null ? ' · 변동 없음' : '') + '</small></div>'; }).filter(Boolean);
   var gap = typeof macGapSer === "function" ? macGapSer() : null; if (gap && gap.v.length) items.push('<div class="opsTile"><b>' + gap.v[gap.v.length - 1].toFixed(2) + '<small>%p</small></b><span>한미 금리차 (미−한)</span><small>' + (gap.v[gap.v.length - 1] > 0 ? "미국이 높음 — 환율 상방 압력" : "한국이 높음") + '</small></div>');
-  return items.length ? '<div class="opsTiles">' + items.join("") + '</div><p class="opsMuted">한국은행 ECOS · FRED · 매일 07:00 수집 · 기준금리는 바뀐 날만 기록</p>' : '<p class="opsEmpty">매크로 수집이 아직 없어요 — 데이터 센터에서 매크로 지금 수집</p>';
+  return items.length ? '<div class="opsTiles">' + items.join("") + '</div><p class="opsMuted">한국은행 ECOS · FRED · 매일 07시대 수집 · 기준금리는 바뀐 날만 기록</p>' : '<p class="opsEmpty">매크로 수집이 아직 없어요 — 데이터 센터에서 매크로 지금 수집</p>';
 }
 function opsCalendar(A) {
   var D = A && A.data || {}, h = '';

@@ -16,10 +16,10 @@ function dhAgo(iso) { if (!iso) return ""; var h = (Date.now() - new Date(iso).g
 function dhBadge(kind, txt) { return '<span class="dhBadge ' + kind + '">' + (kind === "ok" ? "✓ " : kind === "warn" ? "⚠️ " : kind === "bad" ? "✗ " : "") + dhEsc(txt) + '</span>'; }
 function dhOwn() { try { return (typeof OWNER !== "undefined" && OWNER.token) || localStorage.getItem("sm.owner") || ""; } catch (e) { return ""; } }
 
-/* 다음 자동 수집 (크론: 매일 07:00 · 09:00 KST) */
+/* 다음 자동 수집 (크론: 매일 07시대 · 09시대 전체, 18시대 국내 KST) */
 function dhNextCron() {
   var now = new Date(Date.now() + 9 * 3600e3), h = now.getUTCHours() + now.getUTCMinutes() / 60;
-  return h < 7 ? "오늘 07:00" : h < 9 ? "오늘 09:00" : "내일 07:00";
+  return h < 7 ? "오늘 07시대" : h < 9 ? "오늘 09시대" : h < 18 ? "오늘 18시대(국내)" : "내일 07시대";
 }
 
 /* 공시·구루·공모주·매크로 상태 (공개 읽기, 운영자는 CDN 건너뜀) */
@@ -60,7 +60,7 @@ function dhMarketCard(M) {
   } else rows.push(["화면의 시장 숫자", "코인 목록 " + M.count + "개 기준 (전체 코인 시장 아님)", "오른 코인·테마·급등락"]);
   h += '<div class="dhRows">' + rows.map(function (r) { return '<div class="dhRow"><div class="dhRowL">' + r[0] + '</div><div class="dhRowV">' + r[1] + '</div><div class="dhRowS">' + r[2] + '</div></div>'; }).join("") + '</div>';
   if ((M.stale.length || M.spike.length || M.coinLate) && typeof smClaude === "function") h += '<div style="margin-top:8px"><button class="chip" data-dhanom="' + M.mk + '" title="휴장·분할·상장폐지·심볼 변경·야후 지연·실제 급변 중 무엇인지 웹으로 확인">✨ 원인 확인 (Claude)</button><div class="dhAnom" id="dhAnom-' + M.mk + '">' + (DH.anom && DH.anom[M.mk] ? DH.anom[M.mk] : '') + '</div></div>';   // v12.40
-  h += '<div class="dhHow">' + (M.mk === "coin" ? "자동: 매일 07:00·09:00 (09:00 실행에서 코인을 먼저 받음) · 09:20 이후에도 전날 마감분이 없으면 ☀️ 아침 수집" : M.mk === "us" ? "자동: 07:00 대표 목록 + 전체 요약, 09:00 요약 나머지 · 늦거나 숨김이면 ☀️ 아침 수집 (요약도 자동으로 이어 받음)" : "자동: 07:00 대표 목록 + 전체 요약(어제 마감 확정분) · 늦거나 숨김이면 ☀️ 아침 수집") + '</div>';
+  h += '<div class="dhHow">' + (M.mk === "coin" ? "자동: 매일 07시대·09시대 (09시대 실행에서 코인을 먼저 받음) · 09:20 이후에도 전날 마감분이 없으면 ☀️ 아침 수집" : M.mk === "us" ? "자동: 07:00 대표 목록 + 전체 요약, 09:00 요약 나머지 · 늦거나 숨김이면 ☀️ 아침 수집 (요약도 자동으로 이어 받음)" : "자동: 07:00 대표 목록 + 전체 요약(어제 마감 확정분) · 늦거나 숨김이면 ☀️ 아침 수집") + '</div>';
   return h + '</div>';
 }
 
@@ -72,7 +72,7 @@ function dhExtRows() {
   var M = E.macro, ser = (M && M.series) || {}, nm = { krw: "원/달러", bok: "한국 기준금리", fed: "미 기준금리", us10y: "미 10년 금리", m2: "미 M2" };
   var last = Object.keys(nm).map(function (k) { var s = ser[k], arr = s && (Array.isArray(s) ? s : s.d || s.rows);   /* v12.91 서버는 d 칸에 저장 — 전엔 rows만 읽어 늘 '없음'으로 보였음 */ var r = arr && arr.length ? arr[arr.length - 1] : null; var d = r ? String(r[0]) : ""; return nm[k] + " " + (d ? d.slice(4, 6) + "/" + d.slice(6, 8) : "없음"); }).join(" · ");
   var merr = M && M.log && M.log.errors && M.log.errors.length ? '<div class="dhWarn">오류: ' + dhEsc(M.log.errors.slice(0, 3).join(" / ")) + '</div>' : "";
-  rows.push(["매크로 (환율·금리·M2)", st(M, 30) + '<div>' + last + '</div>' + merr, "ECOS(한국은행) · FRED", "매일 07:00 크론 · 기준금리는 바뀐 날만 기록", "FRED 오류가 계속되면 FRED_API_KEY 등록 · 매크로 지금 수집"]);
+  rows.push(["매크로 (환율·금리·M2)", st(M, 30) + '<div>' + last + '</div>' + merr, "ECOS(한국은행) · FRED", "매일 07시대 크론 · 기준금리는 바뀐 날만 기록", "FRED 오류가 계속되면 FRED_API_KEY 등록 · 매크로 지금 수집"]);
   rows.push(["국내 공시 (지분·자사주)", st(E.disc, 30) + (E.disc && E.disc.n != null ? '<div>' + E.disc.n + '건</div>' : ""), "DART", "매일 크론 끝 남는 시간", "건너뛴 날만 공시 지금 수집"]);
   rows.push(["구루 13F", st(E.guru, 24 * 10) + (E.guru && E.guru.via ? '<div>경로: ' + dhEsc(E.guru.via) + '</div>' : ""), "SEC EDGAR", "분기마다 새 보고서 · 매일 확인", "SEC_UA 설정 확인 · 구루 지금 수집"]);
   rows.push(["공모주", st(E.ipo, 30), "DART + 야후", "매일 크론 끝 남는 시간", "처음 한 번은 공모주 지금 수집(과거 2년)"]);
@@ -171,7 +171,7 @@ function dhAnomRun(mk, btn) {
   M.spike.forEach(function (s) { L.push("- 급변 | " + s.sym + " | " + briefName(s) + " | 하루 " + (s.ret1 * 100).toFixed(1) + "% | 수집 표시 " + ((rec.flags || {})[s.sym] || "-")); });
   if (M.coinLate) L.push("- 코인 전날 마감분(한국 오전 9시)이 아직 안 들어옴");
   if (lr.behind && lr.behind.length) L.push("", "[서버 마지막 실행의 늦은 종목] " + lr.behind.slice(0, 20).join(", "));
-  L.push("", "데이터 출처: 야후 파이낸스 일봉(크론 07:00·09:00 KST 수집).");
+  L.push("", "데이터 출처: 야후 파이낸스 일봉(매일 07시대·09시대, 국내는 18시대에도 수집).");
   var out = document.getElementById("dhAnom-" + mk), old = btn.innerHTML; btn.disabled = true; btn.textContent = "확인 중… (20초~1분)";
   smClaude("anomaly", L.join("\n"), { json: true }).then(function (j) {
     var I = (j.data && j.data.items) || [];

@@ -5,6 +5,13 @@
      시장의 속 오른 종목 비율 · 이동평균선 위 비율 · 수익률 분포(전 종목을 실제로 센 값)
      업종     강한 곳에서 약한 곳까지 한 그림으로
    ============================================================ */
+/* 오늘 해설이 아직일 때 보여 줄 지난 해설(운영자만, 최근 이틀) */
+var BV_OLD = { v: null, day: "" };
+function bvOld() {
+  if (!(typeof isOwner === "function" && isOwner()) || typeof smDailyPost !== "function" || (typeof bxMode === "function" && bxMode() !== "day")) return null; var t = smKstDay(), mk = (typeof briefState !== "undefined" && briefState.market) || "all";
+  if (BV_OLD.day !== t) { BV_OLD = { v: null, day: t }; var go = function (i) { if (i > 2) return; var d = new Date(Date.now() + 9 * 3600e3 - i * 86400e3).toISOString().slice(0, 10); smDailyPost({ today: 1, day: d }).then(function (j) { var F = j && j.ok && j.full; if (!F || !F.data) return go(i + 1); BV_OLD.v = { day: d, at: F.at || j.at, D: F.data }; if (currentTab === "brief" && document.getElementById("bxSum")) bxSum(); }).catch(function () {}); }; go(1); }
+  var o = BV_OLD.v; if (!o) return null; var L = ((mk !== "all" && o.D.bymk && o.D.bymk[mk]) || o.D.story || []).filter(Boolean); return L.length ? { day: o.day, at: o.at, st: L.slice(0, 5) } : null;
+}
 function bvJ(w, a, b) { return typeof dsJ === "function" ? dsJ(w, a, b) : w + b; }
 function bvHead(R) {
   var t = R.uniTemp || R.temp || {}, i0 = (R.indexRow || [])[0], unit = R.market === "coin" ? "코인" : "종목", off = !!R.marketWideOff || t.empty || !isFinite(t.upPct); if (!i0) return "지수 자료를 아직 읽지 못했다";
@@ -17,12 +24,12 @@ function bvHead(R) {
   if (typeof bxRender !== "function" || typeof nxFig !== "function") return;
   var host = function (id, after) { var e = document.getElementById(id); if (!e) { var a = document.getElementById(after); if (!a) return null; e = document.createElement("div"); e.id = id; a.parentNode.insertBefore(e, a); } return e; };
   bxSum = function () {
-    var el = document.getElementById("bxSum"), R = briefState.result, V = bxVerdict(R); if (!V || !el) return; var A = typeof opsBrAi === "function" ? opsBrAi() : null, st = A && A.data && (A.data.story || []).filter(Boolean), tm = A && A.data && (A.data.tomorrow || []), asOf = [];
+    var el = document.getElementById("bxSum"), R = briefState.result, V = bxVerdict(R); if (!V || !el) return; var A = typeof opsBrAi === "function" ? opsBrAi() : null, st = A && A.data && (A.data.story || []).filter(Boolean), tm = A && A.data && (A.data.tomorrow || []), asOf = [], old = st && st.length ? null : bvOld();
     try { (OPS.Ms || []).forEach(function (M) { if (M.date && M.mk !== "coin") asOf.push({ kr: "국내", us: "미국" }[M.mk] + " " + dxMD(M.date)); }); } catch (e) {} if (!asOf.length && R.asOf) asOf.push(nxMD(R.asOf));
     var h = nxHead({ t: nxDate(smKstDay()) + (asOf.length ? ", " + asOf.join(" · ") + " 종가" : ""), s: nxE(bvHead(R)), d: V.basis ? nxE(V.basis.replace(/ 기준$/, "")) + "로 셌어요. 숫자에서 읽은 내용이고 전망이 아니에요." : "" });
     if (V.off) h += '<div class="bvW"><b>시장 전체 숫자를 숨겼어요.</b> ' + nxE(V.offWhy || "전체 시장 요약이 아직 준비되지 않았어요") + ". 지수와 자산판은 그대로 믿을 수 있어요.</div>";
     h += nxStats(V.tiles.map(function (k) { return { l: k.l, v: nxE(k.v), vc: k.c === "bxU" ? "up" : k.c === "bxD" ? "dn" : "", s: nxE(k.w) + '<small>' + nxE(k.s) + '</small>' }; }), { cls: "bvS" });
-    h += '<div class="nxSheet bvR"><div class="nxSec nx2"><div>' + (st && st.length ? '<div class="nxSh"><h2>오늘을 읽는 법</h2><p>' + (A.at ? new Date(A.at + 9 * 3600e3).toISOString().slice(11, 16) + " Claude가 기사까지 읽고 정리" : "") + '</p></div><div class="bvT">' + st.map(function (l, k) { var bad = A.chk && A.chk.story && A.chk.story[k]; return '<p>' + nxE(l) + (bad && bad.length && typeof smNumWarn === "function" ? " " + smNumWarn(bad) : "") + '</p>'; }).join("") + '</div>' : '<div class="nxSh"><h2>숫자에서 읽은 것</h2></div><div class="bvT">' + V.lines.map(function (l) { return '<p>' + nxE(l) + '</p>'; }).join("") + '</div>') + '</div><div><div class="nxSh"><h2>' + (tm && tm.length ? "다음 거래일에 볼 것" : "숫자로 보면") + '</h2></div><ul class="bvN">' + (tm && tm.length ? tm.slice(0, 4).map(function (x) { return '<li><b>' + nxE(x.what || x.t || x.event || x.title || "") + '</b><small>' + nxE([x.when, x.why || x.note].filter(Boolean).join(", ")) + '</small></li>'; }).join("") : V.lines.slice(0, 3).map(function (l) { return '<li>' + nxE(l) + '</li>'; }).join("")) + '</ul></div></div></div>';
+    h += '<div class="nxSheet bvR"><div class="nxSec nx2"><div>' + (st && st.length ? '<div class="nxSh"><h2>오늘을 읽는 법</h2><p>' + (A.at ? new Date(A.at + 9 * 3600e3).toISOString().slice(11, 16) + " Claude가 기사까지 읽고 정리" : "") + '</p></div><div class="bvT">' + st.map(function (l, k) { var bad = A.chk && A.chk.story && A.chk.story[k]; return '<p>' + nxE(l) + (bad && bad.length && typeof smNumWarn === "function" ? " " + smNumWarn(bad) : "") + '</p>'; }).join("") + '</div>' : '<div class="nxSh"><h2>숫자에서 읽은 것</h2></div><div class="bvT">' + V.lines.map(function (l) { return '<p>' + nxE(l) + '</p>'; }).join("") + '</div>') + '</div><div><div class="nxSh"><h2>' + (tm && tm.length ? "다음 거래일에 볼 것" : old ? "지난 해설" : "숫자로 보면") + '</h2>' + (old ? '<p>' + atKo(old.day) + ' ' + new Date(old.at + 9 * 3600e3).toISOString().slice(11, 16) + '에 쓴 글이에요. 아침 작업이 끝나면 오늘 해설로 바뀌어요</p>' : "") + '</div><ul class="bvN">' + (tm && tm.length ? tm.slice(0, 4).map(function (x) { return '<li><b>' + nxE(x.what || x.t || x.event || x.title || "") + '</b><small>' + nxE([x.when, x.why || x.note].filter(Boolean).join(", ")) + '</small></li>'; }).join("") : old ? old.st.map(function (l) { return '<li>' + nxE(l) + '</li>'; }).join("") : V.lines.slice(0, 3).map(function (l) { return '<li>' + nxE(l) + '</li>'; }).join("")) + '</ul></div></div></div>';
     el.innerHTML = '<div class="nx">' + h + '</div>';
   };
   bxBoard = function () {

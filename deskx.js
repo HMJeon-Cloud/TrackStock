@@ -6,33 +6,35 @@
    시장 요약은 오늘 결과 · 브리핑에, 올릴 것은 채널 · 카드에 있으므로 여기서는 되풀이하지 않는다. 예전 도구는 맨 아래에 그대로 있다.
    ============================================================ */
 var DK_JOBS = [   // [이름, 언제, 무엇, 마지막 기록 찾는 법, 다음, 화면]
-  ["시세와 시장 요약", "매일 07:00 · 09:00", "국내 · 미국 · 코인 종가, 전체 시장 요약, 과거 일봉", function () { return dkMs(typeof DATA !== "undefined" && DATA.config && DATA.config.updated, 1) || dkMs(typeof briefState !== "undefined" && briefState.recent && briefState.recent.generated) || dkStep("data"); }, "data"],
+  ["시세와 시장 요약", "매일 07시대 · 09시대 · 18시대", "국내 · 미국 · 코인 종가, 전체 시장 요약, 과거 일봉", function () { return dkMs(typeof DATA !== "undefined" && DATA.config && DATA.config.updated, 1) || dkMs(typeof briefState !== "undefined" && briefState.recent && briefState.recent.generated) || dkStep("data"); }, "data"],
   ["종가 두 번째 대조", "아침 · 국내 마감 뒤", "네이버 종가와 비교", function () { return typeof PRO !== "undefined" && PRO.verify ? PRO.verify.at : dkStep("verify"); }, "ops"],
-  ["국내 마감 자료", "아침 · 평일 18:07", "급등락, 외국인 · 기관 수급", function () { return typeof KRX !== "undefined" && KRX.data ? KRX.data.at : dkStep("krx"); }, "home"],
-  ["환율 · 금리 · 공시 · 공모주", "매일 07:00", "한국은행, 연준, DART", function () { var m = (typeof MAC !== "undefined" && MAC.doc) || dkExt("macro"); return dkMs(m && m.updated); }, "macro"],
-  ["구루 13F", "매주 화요일 08:13", "SEC 보유 보고서", function () { var g = (typeof DS !== "undefined" && DS.guru) || dkExt("guru"); return dkMs(g && g.updated); }, "guru"],
-  ["시장 · 세계 정리", "아침 07:13 · 평일 18:07", "숫자와 뉴스를 읽고 결론을 쓴다", function () { return typeof WD !== "undefined" && WD.d ? WD.d.at : dkLv("world"); }, "world"],
-  ["오늘 브리핑과 편성", "아침 07:13", "해설, 이슈 이유, 올릴 카드 고르기", function () { var A = typeof opsBrAi === "function" ? opsBrAi() : null; return A ? A.at : dkStep("daily"); }, "brief"],
-  ["리포트", "아침 07:13", "하루 두 건, 근거 숫자 대조까지", function () { return dkStep("report"); }, "report"],
-  ["카드와 업로드 글", "아침 · 코인 09:17 · 평일 18:07", "묶음마다 이미지와 글, 검수", function () { return dkStep("copy") || dkStep("cards"); }, "onecard"],
-  ["종목 순위 · 전 종목 스캔", "아침 · 평일 18:07", "체력과 싼 정도를 다시 계산", function () { return dkLv("scan"); }, "analyst"],
-  ["종목 분석", "아침 07:13", "하루 한 종목, 재검토까지", function () { return dkLv("an"); }, "analyst"],
+  ["국내 마감 자료", "아침 · 평일 18시대", "급등락, 외국인 · 기관 수급", function () { return typeof KRX !== "undefined" && KRX.data ? KRX.data.at : dkStep("krx"); }, "home"],
+  ["환율 · 금리 · 공시 · 공모주", "매일 07시대", "한국은행, 연준, DART", function () { var m = (typeof MAC !== "undefined" && MAC.doc) || dkExt("macro"); return dkMs(m && m.updated); }, "macro"],
+  ["구루 13F", "매주 화요일 아침", "SEC 보유 보고서", function () { var g = (typeof DS !== "undefined" && DS.guru) || dkExt("guru"); return dkMs(g && g.updated); }, "guru"],
+  ["시장 · 세계 정리", "아침 · 평일 18시대", "숫자와 뉴스를 읽고 결론을 쓴다", function () { return typeof WD !== "undefined" && WD.d ? WD.d.at : dkLv("world"); }, "world"],
+  ["오늘 브리핑과 편성", "매일 아침", "해설, 이슈 이유, 올릴 카드 고르기", function () { var A = typeof opsBrAi === "function" ? opsBrAi() : null; return A ? A.at : dkStep("daily"); }, "brief"],
+  ["리포트", "매일 아침", "하루 두 건, 근거 숫자 대조까지", function () { return dkStep("report"); }, "report"],
+  ["카드와 업로드 글", "아침 · 코인 09시대 · 평일 18시대", "묶음마다 이미지와 글, 검수", function () { return dkStep("copy") || dkStep("cards"); }, "onecard"],
+  ["종목 순위 · 전 종목 스캔", "아침 · 평일 18시대", "체력과 싼 정도를 다시 계산", function () { return dkLv("scan"); }, "analyst"],
+  ["종목 분석", "매일 아침", "하루 한 종목, 재검토까지", function () { return dkLv("an"); }, "analyst"],
   ["본질 · 변수 점검", "일주일마다, 변수가 바뀌면 그날", "본질이 그대로인지 판정", function () { return typeof CORE !== "undefined" && CORE.ans ? CORE.ans.at : dkLv("core"); }, "core"],
   ["경제 일정", "일주일마다, 연간 목록은 한 달마다", "기관 발표로 날짜 확인", function () { return typeof DP !== "undefined" && DP.calAt ? DP.calAt : dkLv("cal"); }, "ops"],
-  ["구루 발언과 13F 해석", "아침 07:13", "오래된 사람부터 하루 네 명", function () { return dkLv("guru"); }, "guru"],
-  ["실적", "아침 07:13", "새 실적이 나온 종목부터 하루 세 개", function () { return dkLv("follow"); }, "follow"],
-  ["데이터 이상 원인", "아침 07:13", "늦거나 튄 종목의 이유 찾기", function () { return typeof DP !== "undefined" && DP.anom ? Math.max(DP.anom.at, dkStep("anom")) : dkStep("anom"); }, "data"],
+  ["구루 발언과 13F 해석", "매일 아침", "오래된 사람부터 하루 네 명", function () { return dkLv("guru"); }, "guru"],
+  ["실적", "매일 아침", "새 실적이 나온 종목부터 하루 세 개", function () { return dkLv("follow"); }, "follow"],
+  ["데이터 이상 원인", "매일 아침", "늦거나 튄 종목의 이유 찾기", function () { return typeof DP !== "undefined" && DP.anom ? Math.max(DP.anom.at, dkStep("anom")) : dkStep("anom"); }, "data"],
   ["과거 데이터 점검 · 분석 회고", "일요일 아침", "전 종목 일봉 검사, 지난 분석 채점", function () { return Math.max((typeof DP !== "undefined" && DP.audit && DP.audit.at) || 0, (typeof AN_RETRO !== "undefined" && AN_RETRO && AN_RETRO.at) || 0, dkStep("audit")); }, "analyst"]
 ];
 function dkExt(k) { return typeof DH !== "undefined" && DH.ext ? DH.ext[k] : null; }
 function dkMs(v, kst) { if (!v) return 0; if (typeof v === "number") return v; var s = String(v); if (kst && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(s)) return Date.parse(s.slice(0, 16).replace(" ", "T") + ":00+09:00") || 0; return Date.parse(s) || 0; }
-function dkRuns() { return (AT.today && AT.today.day === atDay() && AT.today.runs) || {}; }
+function dkRuns() { return atRunsT(); }
 function dkStep(k) { var T = dkRuns(), t = 0; ["morning", "coin", "close"].forEach(function (s) { var r = T[s]; ((r && r.steps) || []).forEach(function (x) { if (x.k === k && (x.st === "ok" || x.st === "warn")) t = Math.max(t, x.at || r.end || r.at || 0); }); }); return t; }
 function dkLv(k) { return (typeof LV !== "undefined" && LV.stamp && LV.stamp[k]) || dkStep(k); }
-function dkAgo(ms) { if (!ms) return ""; var h = (Date.now() - ms) / 3600e3, d = new Date(ms + 9 * 3600e3).toISOString(); return d.slice(0, 10) === atDay() ? "오늘 " + d.slice(11, 16) : h < 48 && d.slice(0, 10) === new Date(Date.now() - 86400e3 + 9 * 3600e3).toISOString().slice(0, 10) ? "어제 " + d.slice(11, 16) : (+d.slice(5, 7)) + "/" + (+d.slice(8, 10)); }
+function dkAgo(ms) { if (!ms) return ""; var h = (Date.now() - ms) / 3600e3, d = new Date(ms + 9 * 3600e3).toISOString(); return d.slice(0, 10) === smKstDay() ? "오늘 " + d.slice(11, 16) : h < 48 && d.slice(0, 10) === new Date(Date.now() - 86400e3 + 9 * 3600e3).toISOString().slice(0, 10) ? "어제 " + d.slice(11, 16) : (+d.slice(5, 7)) + "/" + (+d.slice(8, 10)); }
 /* 사람만 할 수 있는 일 */
 function dkMine() {
-  var L = [], D = typeof mxDecks === "function" ? mxDecks() : [], post = oxPostLoad(), left = D.filter(function (x) { return !post[x.pk]; }), wn = left.filter(function (x) { return mxWarn(x).length; });
+  var L = [], D = typeof mxDecks === "function" ? mxDecks() : [], post = oxPostLoad(), left = D.filter(function (x) { return !post[x.pk]; }), wn = left.filter(function (x) { return mxWarn(x).length; }), K = AT.kick, kl = K && K.last;
+  if (K && !K.gh) L.push({ t: "자동 시작 열쇠 넣기", d: "없으면 매일 자동 작업이 GitHub 예약을 기다리느라 몇 시간씩 늦어요. 5분이면 끝나고 1년에 한 번이면 돼요", k: "bad", b: ["순서 보기", "go:auto"] });
+  else if (kl && !kl.ok && kl.need !== "RETRY" && Date.now() - kl.at < 36 * 3600e3) L.push({ t: "자동 시작이 막혔어요", d: kl.msg, k: "bad", b: ["순서 보기", "go:auto"] });
   if (left.length) L.push({ t: "올릴 글 " + left.length + "개", d: "먼저 올릴 것: " + left.slice(0, 2).map(function (x) { return x.d.t; }).join(", ") + (wn.length ? ". " + wn.length + "개는 올리기 전에 확인할 메모가 있어요" : ""), b: ["채널 열기", "go:channel"] });
   var T = dkRuns(); ["morning", "coin", "close"].forEach(function (s) { var r = T[s]; if (!r) return; atSum(r).bad.forEach(function (x) { L.push({ t: x.t + " 실패", d: String(x.msg || "").slice(0, 160), k: "bad", b: x.k ? ["다시 하기", "re:" + s + ":" + x.k] : ["오늘 결과", "go:auto"] }); }); });
   try { if (typeof dxKeyState === "function" && typeof DATA !== "undefined" && DATA.config && DATA.config.keys) dxKeyState().filter(function (k) { return k.lv === "bad" || (k.lv === "warn" && k.left != null); }).forEach(function (k) { L.push({ t: k.name, d: k.badge, k: k.lv === "bad" ? "bad" : "warn", b: ["데이터", "go:data"] }); }); } catch (e) {}
@@ -42,8 +44,8 @@ function dkMine() {
 }
 function dkRunHtml() {
   var T = dkRuns(), H = (AT.hist || []).slice(0, 7), sl = ["morning", "coin", "close"], C = AT.cfg || {};
-  var h = '<div class="dkRun">' + sl.map(function (s) { var r = AT.run && AT.run.slot === s ? AT.run : T[s], q = r ? atSum(r) : null, k = !r ? "wait" : q.bad.length || r.stop ? "bad" : !r.done ? "run" : "ok", min = r && r.end ? Math.max(1, Math.round((r.end - r.start) / 60000)) : 0;
-    return '<div class="' + k + '"><span class="i">' + atIc(k === "wait" ? "skip" : k) + '</span><b>' + AT_SLOT[s].t + '</b><p>' + (!r ? (C.on === false || C[s] === false ? "꺼 둠" : atNextTxt(s)) : !r.done ? "하는 중, " + nxE((r.steps[r.steps.length - 1] || {}).t || "") : atHM(r.start) + "~" + atHM(r.end) + ", " + min + "분") + '</p><small>' + (r ? "끝난 일 " + (q.ok + q.warn.length) + "개" + (q.bad.length ? ", 실패 " + q.bad.length + "개" : "") + (r.decks && r.decks.length ? ", 카드 " + r.decks.length + "묶음" : "") : nxE(AT_SLOT[s].d)) + '</small></div>'; }).join("") + '</div>';
+  var h = '<div class="dkRun">' + sl.map(function (s) { var r = AT.run && AT.run.slot === s ? AT.run : T[s], q = r ? atSum(r) : null, nx = r || C.on === false || C[s] === false || !AT.loaded ? null : atNext(s), k = !r ? (nx && nx.k !== "skip" ? nx.k : "wait") : q.bad.length || r.stop ? "bad" : !r.done ? "run" : "ok", min = r && r.end ? Math.max(1, Math.round((r.end - r.start) / 60000)) : 0;
+    return '<div class="' + k + '"><span class="i">' + atIc(k === "wait" ? "skip" : k) + '</span><b>' + AT_SLOT[s].t + '</b><p>' + (!r ? (C.on === false || C[s] === false ? "꺼 둠" : nx ? nx.tx : "확인하는 중") : !r.done ? "하는 중, " + nxE((r.steps[r.steps.length - 1] || {}).t || "") : atHM(r.start) + "~" + atHM(r.end) + ", " + min + "분") + '</p><small>' + (r ? "끝난 일 " + (q.ok + q.warn.length) + "개" + (q.bad.length ? ", 실패 " + q.bad.length + "개" : "") + (r.decks && r.decks.length ? ", 카드 " + r.decks.length + "묶음" : "") : nxE(AT_SLOT[s].d)) + '</small></div>'; }).join("") + '</div>';
   if (H.length) h += '<table class="dkHist"><thead><tr><th>지난 7일</th>' + H.map(function (d) { return '<th><i>' + (+d.day.slice(5, 7)) + '/</i>' + (+d.day.slice(8, 10)) + '</th>'; }).join("") + '</tr></thead><tbody>' + sl.map(function (s) { return '<tr><td>' + AT_SLOT[s].t + '</td>' + H.map(function (d) { var r = (d.runs || []).filter(function (x) { return x.slot === s; })[0], c = !r ? "" : !r.done || r.bad.length ? "bad" : r.warn ? "warn" : "ok", tip = !r ? "실행 없음" : c === "ok" ? "모두 정상" : r.bad.length ? "실패: " + r.bad.join(", ") : c === "bad" ? "끝까지 돌지 못함" : "확인할 메모 " + r.warn + "건"; return '<td class="' + c + '" title="' + nxE(tip) + '">' + (r ? atIc(c) : "") + '<span class="sr">' + tip + '</span></td>'; }).join("") + '</tr>'; }).join("") + '</tbody></table>';
   return h;
 }
@@ -60,9 +62,9 @@ function dkDataHtml() {
 function dkHtml() {
   var D = oxDataRows(), S = oxDataSum(D), num = D ? D.rows.filter(function (r) { return r.num && r.lv === "bad"; }) : [], T = dkRuns(), any = ["morning", "coin", "close"].some(function (s) { return T[s]; }), fail = 0; ["morning", "coin", "close"].forEach(function (s) { if (T[s]) fail += atSum(T[s]).bad.length + (T[s].stop ? 1 : 0); });
   var M = dkMine(), up = M.filter(function (x) { return x.b && x.b[1] === "go:channel"; }).length, oth = M.length - up;
-  var head = !D ? "자료 상태를 확인하는 중" : num.length ? num[0].n + " 값은 오늘 쓰지 않는 게 좋다" : S.bad && S.bad.length ? (S.bad[0].n + " 하나가 막혀 있고 나머지 자료는 쓸 수 있다").replace(" 하나가", S.bad.length > 1 ? " 등 " + S.bad.length + "가지가" : " 하나가") : fail ? "자동 작업 " + fail + "가지가 실패했고 나머지는 정상이다" : oth ? "자료는 준비됐고 확인할 것이 " + oth + "가지 있다" : S.warn && S.warn.filter(function (r) { return r.num; }).length ? "시세 " + S.warn.filter(function (r) { return r.num; }).length + "가지는 확인이 필요하고 나머지는 정상이다" : up ? "자료도 작업도 정상이고 올리는 일만 남았다" : any ? "자료도 작업도 정상이고 할 일이 없다" : "자료는 준비됐고 오늘 작업은 아직 시작 전이다";
+  var head = !D ? "자료 상태를 확인하는 중" : num.length ? num[0].n + " 값은 오늘 쓰지 않는 게 좋다" : S.bad && S.bad.length ? (S.bad[0].n + " 하나가 막혀 있고 나머지 자료는 쓸 수 있다").replace(" 하나가", S.bad.length > 1 ? " 등 " + S.bad.length + "가지가" : " 하나가") : fail ? "자동 작업 " + fail + "가지가 실패했고 나머지는 정상이다" : oth ? "자료는 준비됐고 확인할 것이 " + oth + "가지 있다" : S.warn && S.warn.filter(function (r) { return r.num; }).length ? "시세 " + S.warn.filter(function (r) { return r.num; }).length + "가지는 확인이 필요하고 나머지는 정상이다" : up ? "자료도 작업도 정상이고 올리는 일만 남았다" : any ? "자료도 작업도 정상이고 할 일이 없다" : AT.loaded && atNext("morning").k === "bad" ? "자료는 준비됐는데 오늘 자동 작업이 시작되지 않았다" : "자료는 준비됐고 오늘 작업은 아직 시작 전이다";
   var exp = typeof dxExpected === "function" ? "있어야 할 마지막 장은 국내 " + oxMD(dxExpected("kr")) + ", 미국 " + oxMD(dxExpected("us")) + "이에요." : "";
-  var h = '<div class="nx dk">' + nxHead({ t: nxDate(atDay()) + ", " + new Date(Date.now() + 9 * 3600e3).toISOString().slice(11, 16) + " 기준", s: nxE(head), d: exp + (typeof dxNextCron === "function" ? " 다음 수집은 " + dxNextCron() + "예요." : ""), r: '<button class="nxB" data-ox="recheck">자료 다시 확인</button><button class="nxB on" data-ox="go:auto">오늘 결과</button>' });
+  var h = '<div class="nx dk">' + nxHead({ t: nxDate(smKstDay()) + ", " + new Date(Date.now() + 9 * 3600e3).toISOString().slice(11, 16) + " 기준", s: nxE(head), d: exp + (typeof dxNextCron === "function" ? " 다음 수집은 " + dxNextCron() + "예요." : ""), r: '<button class="nxB" data-ox="recheck">자료 다시 확인</button><button class="nxB on" data-ox="go:auto">오늘 결과</button>' });
   if (typeof sbState === "function" && SB.st && sbState(SB.st).setup) h += sbCardHtml();
   h += '<div class="nxSheet dkTop">' + nxSec("사람이 할 일", M.length ? "자동 작업이 대신할 수 없는 것만 모았어요" : "", M.length ? '<ul class="nxList">' + M.map(function (x) { return '<li><b>' + nxE(x.t) + (x.k ? " " + nxTag(x.k === "bad" ? "실패" : "확인", x.k) : "") + '</b><p>' + nxE(x.d) + '</p>' + (x.b ? '<div class="r"><button class="nxB sm" ' + (/^re:/.test(x.b[1]) ? 'data-dkre="' + x.b[1].slice(3) + '"' : 'data-ox="' + x.b[1] + '"') + '>' + x.b[0] + '</button></div>' : "") + '</li>'; }).join("") + '</ul>' : '<p class="nxQuote">지금은 없어요. 다음 자동 작업까지 그대로 두면 됩니다.</p>');
   h += '<div class="nxSec nx2 eq"><div><div class="nxSh"><h2>오늘 자동 작업</h2></div>' + dkRunHtml() + '</div><div>' + (dkSteps().length ? nxFig({ type: "bar", t: "어디에 시간이 걸렸나", d: "오늘 " + (T.morning ? "아침" : T.coin ? "코인" : "국내 마감") + " 작업, 단계별 걸린 시간(분)", rh: 28, rows: dkSteps(), fmt: function (v) { return v < 1 ? Math.round(v * 60) + "초" : v.toFixed(v < 10 ? 1 : 0) + "분"; }, src: "GitHub 실행 기록" }) : '<div class="nxSh"><h2>걸린 시간</h2></div><p class="nxNo">오늘 작업이 끝나면 단계별 시간이 나와요.</p>') + '</div></div></div>';
